@@ -29,6 +29,7 @@ import { StandingsBoard } from "@/components/StandingsBoard";
 import { ActionToast } from "@/components/ActionToast";
 import { TownSquare } from "@/components/TownSquare";
 import { sendAction, startRoom, updateLobby } from "@/lib/api";
+import { designatedHostAfterRemoval } from "@/lib/designatedHost";
 import { ColoredText } from "@/components/ColoredText";
 import { playClocktowerChime } from "@/lib/hostAudio";
 import { seatColor } from "@/lib/playerColor";
@@ -115,10 +116,11 @@ export default function PlayPage() {
       nextLobby = { ...nextLobby, name: trimmed || null };
     }
     if (patch.kickId) {
+      const seats = nextLobby.seats.filter((seat) => seat.id !== patch.kickId);
       nextLobby = {
         ...nextLobby,
-        seats: nextLobby.seats.filter((seat) => seat.id !== patch.kickId),
-        designatedHostId: nextLobby.designatedHostId === patch.kickId ? null : nextLobby.designatedHostId,
+        seats,
+        designatedHostId: designatedHostAfterRemoval(seats, nextLobby.designatedHostId, patch.kickId),
       };
     }
     if ("designatedHostId" in patch) {
