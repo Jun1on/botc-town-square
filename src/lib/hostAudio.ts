@@ -1,5 +1,4 @@
 const SOUND_KEY = "town-square-sound";
-const DEFAULT_SPEAKER = "draco";
 
 const STATIC_AUDIO_URLS: Record<string, string> = {
   "Night falls over the town. Eyes down, and check your phones.": "/audio/night-0.mp3",
@@ -7,18 +6,20 @@ const STATIC_AUDIO_URLS: Record<string, string> = {
   "Darkness returns to Ravenswood Bluff. Check your phones.": "/audio/night-2.mp3",
   "Good morning, town. Wake up. The night was quiet — no one died.": "/audio/quiet-dawn-0.mp3",
   "Dawn breaks. Everyone look up. Everyone survived the night.": "/audio/quiet-dawn-1.mp3",
+  "Dawn breaks. Everyone wake up. Someone did not survive the night.": "/audio/dawn-death.mp3",
+  "Game over. Good wins!": "/audio/gameover-good.mp3",
+  "Game over. Evil wins!": "/audio/gameover-evil.mp3",
 };
 
 let context: AudioContext | null = null;
-let cachedVoice: SpeechSynthesisVoice | null = null;
 let speechSeq = 0;
 let activeSource: AudioBufferSourceNode | null = null;
 let activeAudioEl: HTMLAudioElement | null = null;
 let activeObjectUrl: string | null = null;
 let activeAbort: AbortController | null = null;
 
-const ttsCache = new Map<string, ArrayBuffer>();
-const ttsInFlight = new Map<string, Promise<ArrayBuffer | null>>();
+const audioCache = new Map<string, ArrayBuffer>();
+const audioInFlight = new Map<string, Promise<ArrayBuffer | null>>();
 
 export function loadSoundEnabled(): boolean {
   return localStorage.getItem(SOUND_KEY) !== "off";
@@ -35,55 +36,7 @@ function audioContext(): AudioContext | null {
   return context;
 }
 
-// Fallback voice scoring if the voice API is unreachable (e.g. offline or local dev).
-const VOICE_PREFERENCES: [RegExp, number][] = [
-  [/natural|neural|online/i, 120],
-  [/enhanced|premium|siri/i, 100],
-  [/\b(aria|jenny|guy|ryan|sonia|libby|ava|andrew|emma|brian)\b/i, 95],
-  [/\b(daniel|serena|arthur|martha|samantha|karen|moira|tessa|oliver|kate)\b/i, 85],
-  [/google uk english|google us english/i, 75],
-  [/en-GB/i, 20],
-  [/en-US|en-AU|en-IE/i, 12],
-  [/espeak|compact|whisper|zarvox|trinoids|albert|bad news|bells|boing|bubbles|cellos|fred|junior|ralph/i, -200],
-];
-
-function scoreVoice(voice: SpeechSynthesisVoice): number {
-  if (!/^en\b/i.test(voice.lang)) return -1000;
-  let score = 0;
-  const label = `${voice.name} ${voice.voiceURI} ${voice.lang}`;
-  for (const [pattern, weight] of VOICE_PREFERENCES) {
-    if (pattern.test(label)) score += weight;
-  }
-  if (!voice.localService) score += 10;
-  return score;
-}
-
-function pickBestVoice(): SpeechSynthesisVoice | null {
-  if (typeof window === "undefined" || !window.speechSynthesis) return null;
-  const voices = window.speechSynthesis.getVoices();
-  if (voices.length === 0) return cachedVoice;
-  let best: SpeechSynthesisVoice | null = null;
-  let bestScore = -Infinity;
-  for (const voice of voices) {
-    const score = scoreVoice(voice);
-    if (score > bestScore) {
-      bestScore = score;
-      best = voice;
-    }
-  }
-  cachedVoice = best;
-  return best;
-}
-
-if (typeof window !== "undefined" && window.speechSynthesis) {
-  window.speechSynthesis.addEventListener?.("voiceschanged", () => {
-    cachedVoice = null;
-    pickBestVoice();
-  });
-}
-
 export async function unlockHostAudio() {
-  pickBestVoice();
   const ctx = audioContext();
   if (ctx?.state === "suspended") await ctx.resume();
 }
@@ -96,14 +49,15 @@ function normalizeLines(lines: string | string[]): string {
     .join(" ");
 }
 
-async function fetchTtsAudio(text: string, signal?: AbortSignal): Promise<ArrayBuffer | null> {
-  const cacheKey = `${DEFAULT_SPEAKER}:${text}`;
-  const cached = ttsCache.get(cacheKey);
+async function fetchStaticAudio(text: string, signal?: AbortSignal): Promise<ArrayBuffer | null> {
+  const url = STATIC_AUDIO_URLS[text];
+  if (!url) return null;
+
+  const cached = audioCache.get(url);
   if (cached) return cached;
 
-  let pending = ttsInFlight.get(cacheKey);
+  let pending = audioInFlight.get(url);
   if (!pending) {
-    const url = STATIC_AUDIO_URLS[text] ?? `/api/tts?speaker=${encodeURIComponent(DEFAULT_SPEAKER)}&text=${encodeURIComponent(text)}`;
     pending = fetch(url)
       .then(async (res) => {
         if (!res.ok) return null;
@@ -111,18 +65,14 @@ async function fetchTtsAudio(text: string, signal?: AbortSignal): Promise<ArrayB
         if (!type.startsWith("audio/")) return null;
         const buf = await res.arrayBuffer();
         if (buf.byteLength === 0) return null;
-        if (ttsCache.size > 48) {
-          const oldest = ttsCache.keys().next().value;
-          if (oldest) ttsCache.delete(oldest);
-        }
-        ttsCache.set(cacheKey, buf);
+        audioCache.set(url, buf);
         return buf;
       })
       .catch(() => null)
       .finally(() => {
-        ttsInFlight.delete(cacheKey);
+        audioInFlight.delete(url);
       });
-    ttsInFlight.set(cacheKey, pending);
+    audioInFlight.set(url, pending);
   }
 
   const buf = await pending;
@@ -134,7 +84,7 @@ export function prefetchHostLines(linesList: (string | string[])[]) {
   if (typeof window === "undefined") return;
   for (const lines of linesList) {
     const text = normalizeLines(lines);
-    if (text) void fetchTtsAudio(text);
+    if (text) void fetchStaticAudio(text);
   }
 }
 
@@ -159,27 +109,6 @@ export function stopHostSpeech() {
   if (activeObjectUrl) {
     URL.revokeObjectURL(activeObjectUrl);
     activeObjectUrl = null;
-  }
-  if (typeof window !== "undefined") {
-    window.speechSynthesis?.cancel();
-  }
-}
-
-function speakWithBrowserFallback(lines: string | string[]) {
-  if (typeof window === "undefined" || !window.speechSynthesis) return;
-  window.speechSynthesis.cancel();
-  const voice = pickBestVoice();
-  const segments = Array.isArray(lines) ? lines : [lines];
-  for (const segment of segments) {
-    const trimmed = segment.trim();
-    if (!trimmed) continue;
-    const utterance = new SpeechSynthesisUtterance(trimmed);
-    if (voice) utterance.voice = voice;
-    utterance.lang = voice?.lang ?? "en-US";
-    utterance.rate = 0.98;
-    utterance.pitch = 1.0;
-    utterance.volume = 0.95;
-    window.speechSynthesis.speak(utterance);
   }
 }
 
@@ -297,7 +226,7 @@ export function playClocktowerChime(kind: "night" | "dawn" | "subtle" | "slayer"
 export function speakHostLine(lines: string | string[]) {
   if (typeof window === "undefined") return;
   const text = normalizeLines(lines);
-  if (!text) return;
+  if (!text || !STATIC_AUDIO_URLS[text]) return;
 
   stopHostSpeech();
   const token = speechSeq;
@@ -305,13 +234,9 @@ export function speakHostLine(lines: string | string[]) {
   activeAbort = controller;
 
   void (async () => {
-    const buffer = await fetchTtsAudio(text, controller.signal);
-    if (token !== speechSeq) return;
-    if (buffer) {
-      const played = await playAudioBuffer(buffer, token);
-      if (played || token !== speechSeq) return;
-    }
-    speakWithBrowserFallback(lines);
+    const buffer = await fetchStaticAudio(text, controller.signal);
+    if (token !== speechSeq || !buffer) return;
+    await playAudioBuffer(buffer, token);
   })();
 }
 

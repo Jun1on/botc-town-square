@@ -13,14 +13,17 @@ const QUIET_DAWN_LINES = [
   ["Dawn breaks. Everyone look up.", "Everyone survived the night."],
 ];
 
-const FIXED_HOST_LINES = [...NIGHT_LINES, ...QUIET_DAWN_LINES];
+const DAWN_DEATH_LINE = ["Dawn breaks. Everyone wake up.", "Someone did not survive the night."];
+const GAMEOVER_GOOD_LINE = "Game over. Good wins!";
+const GAMEOVER_EVIL_LINE = "Game over. Evil wins!";
 
-function formatNameList(names: string[]): string {
-  if (names.length === 0) return "";
-  if (names.length === 1) return names[0]!;
-  if (names.length === 2) return `${names[0]} and ${names[1]}`;
-  return `${names.slice(0, -1).join(", ")}, and ${names.at(-1)}`;
-}
+const FIXED_HOST_LINES: (string | string[])[] = [
+  ...NIGHT_LINES,
+  ...QUIET_DAWN_LINES,
+  DAWN_DEATH_LINE,
+  GAMEOVER_GOOD_LINE,
+  GAMEOVER_EVIL_LINE,
+];
 
 export function useHostCues(view: HostView | null, lobbyPhase: string | undefined, enabled: boolean) {
   const previousView = useRef<HostView | null>(null);
@@ -60,13 +63,7 @@ export function useHostCues(view: HostView | null, lobbyPhase: string | undefine
         const dayIdx = Math.max(0, (view?.nightNumber ?? 1) - 1);
         speakHostLine(QUIET_DAWN_LINES[dayIdx % QUIET_DAWN_LINES.length]!);
       } else {
-        const names = formatNameList(deaths.map((d) => d.name));
-        speakHostLine([
-          "Dawn breaks. Everyone wake up.",
-          deaths.length === 1
-            ? `${names} was found dead in the night.`
-            : `${names} did not survive the night.`,
-        ]);
+        speakHostLine(DAWN_DEATH_LINE);
       }
       return;
     }
@@ -75,28 +72,17 @@ export function useHostCues(view: HostView | null, lobbyPhase: string | undefine
     const lastShotId = lastView?.lastSlayerShot?.id ?? null;
     if (shot && shot.id !== lastShotId) {
       playClocktowerChime("slayer");
-      speakHostLine([
-        `Hold everything. ${shot.shooterName} claims the Slayer, and fires at ${shot.targetName}.`,
-        shot.hit ? `${shot.targetName} drops dead!` : "Nothing happens.",
-      ]);
       return;
     }
 
     if (phase === "gameover" && lastPhase !== "gameover") {
       playClocktowerChime("subtle");
-      const winner = view?.winner === "good" ? "Good" : "Evil";
-      speakHostLine([
-        `Game over. ${winner} wins!`,
-        view?.winReason ?? "",
-      ]);
+      speakHostLine(view?.winner === "good" ? GAMEOVER_GOOD_LINE : GAMEOVER_EVIL_LINE);
       return;
     }
 
     if (phase === "execution" && lastPhase !== "execution") {
       playClocktowerChime("subtle");
-      if (view?.executionMessage) {
-        speakHostLine(view.executionMessage);
-      }
       return;
     }
 
