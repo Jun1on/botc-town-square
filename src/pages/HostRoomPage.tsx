@@ -507,6 +507,7 @@ function HostGame({
                 dayNumber={view.dayNumber}
                 winner={view.winner}
                 size="lg"
+                cycleId={view.startedAt}
               />
               {view.phase === "dawn" && view.dawnMessage && (
                 <div className="tv-callout">
@@ -557,6 +558,7 @@ function HostGame({
               <TownSquare
                 seats={view.seats}
                 highlightId={view.currentNomination?.nomineeId ?? view.lastSlayerShot?.targetId}
+                showReady={view.phase === "night"}
               />
             </div>
           </section>
