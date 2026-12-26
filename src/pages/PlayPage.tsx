@@ -15,8 +15,8 @@ import {
 } from "@phosphor-icons/react";
 import { Badge, Button, Collapsible, LayerCard, Select, Text } from "@fldr/ui";
 import { GameOverBanner } from "@/components/GameOverBanner";
+import { JournalFeed } from "@/components/JournalFeed";
 import { HostGameControls, HostPlayerManager, HostSettingsForm, LobbyNameForm } from "@/components/HostControls";
-import { JournalEntries } from "@/components/JournalEntries";
 import { LobbySeatList } from "@/components/LobbySeatList";
 import { isDevMode } from "@/lib/devMode";
 import { PhaseDial } from "@/components/PhaseDial";
@@ -517,12 +517,11 @@ export default function PlayPage() {
               )}
 
               {gameOverView === "journal" && (
-                <div className="play-gameover-subview flex flex-col gap-2">
-                  <JournalEntries
+                <div className="play-gameover-subview">
+                  <JournalFeed
                     entries={playerView.you.journal}
                     seats={playerView.seats}
                     emptyLabel="No journal entries."
-                    emptyClassName="py-4 text-center text-sm text-kumo-subtle"
                   />
                 </div>
               )}
@@ -649,13 +648,11 @@ export default function PlayPage() {
             )}
 
             {activeTab === "journal" && (
-              <div className="flex flex-col gap-2 py-2">
-                <JournalEntries
+              <div className="py-2">
+                <JournalFeed
                   entries={playerView.you.journal}
                   seats={playerView.seats}
                   hidden={hidden}
-                  emptyLabel="No journal entries yet."
-                  emptyClassName="py-2 text-center text-xs text-kumo-subtle"
                 />
               </div>
             )}
