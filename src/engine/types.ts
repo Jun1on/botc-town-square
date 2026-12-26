@@ -77,9 +77,15 @@ export type RoleId =
   | "fanggu"
   | "vigormortis"
   | "nodashii"
-  | "vortox";
+  | "vortox"
+  // Travellers
+  | "scapegoat"
+  | "gunslinger"
+  | "bureaucrat"
+  | "thief"
+  | "butcher";
 
-export type RoleType = "townsfolk" | "outsider" | "minion" | "demon";
+export type RoleType = "townsfolk" | "outsider" | "minion" | "demon" | "traveller";
 export type Alignment = "good" | "evil";
 
 export type Phase =
@@ -151,7 +157,9 @@ export type NightStepId =
   | "fangGu"
   | "vigormortis"
   | "noDashii"
-  | "vortox";
+  | "vortox"
+  | "bureaucrat"
+  | "thief";
 
 export type PromptKind =
   | "sleep"
@@ -187,6 +195,9 @@ export interface Player {
   zombuulFakeDead?: boolean;
   alignmentOverride?: Alignment;
   keptAbility?: boolean;
+  isTraveller?: boolean;
+  exiled?: boolean;
+  joinedLate?: boolean;
   masterId: string | null;
   slayerUsed: boolean;
   virginAbilityUsed: boolean;
@@ -204,6 +215,7 @@ export interface RoomSettings {
   teensyville: boolean;
   skipOutsiders?: boolean;
   nightAutoAdvance?: boolean;
+  allowTravellers?: boolean;
 }
 
 export interface JournalEntry {
@@ -222,6 +234,7 @@ export type PublicLogKind =
   | "nomination"
   | "vote"
   | "execution"
+  | "exile"
   | "win";
 
 export interface PublicLogEntry {
@@ -250,6 +263,7 @@ export type AnnouncementKind =
   | "virgin"
   | "witch"
   | "execution"
+  | "exile"
   | "survived";
 
 export interface PublicAnnouncement {
@@ -297,6 +311,13 @@ export interface GrimoireSeat {
 export interface NominationState {
   nominatorId: string;
   nomineeId: string;
+  votes: Record<string, boolean>;
+  endsAt: number;
+}
+
+export interface ExileState {
+  callerId: string;
+  travellerId: string;
   votes: Record<string, boolean>;
   endsAt: number;
 }
@@ -365,7 +386,14 @@ export interface GameState {
   daySkipIds?: string[];
   newGameVoteIds?: string[];
   currentNomination: NominationState | null;
+  currentExile: ExileState | null;
   nominationsToday: DayVoteRecord[];
+  bureaucratTargetId: string | null;
+  thiefTargetId: string | null;
+  firstVoteTallied: boolean;
+  gunslingerUsedToday: boolean;
+  executionsToday: number;
+  butcherExtraOpen: boolean;
   onBlockId: string | null;
   onBlockVotes: number;
   dawnDeaths: string[];
@@ -416,6 +444,9 @@ export type ClientAction =
   | { type: "slayerShot"; targetId: string }
   | { type: "nominate"; targetId: string }
   | { type: "vote"; yes: boolean }
+  | { type: "callExile"; targetId: string }
+  | { type: "exileVote"; yes: boolean }
+  | { type: "gunslingerShot"; targetId: string }
   | { type: "skipPhase" }
   | { type: "voteNewGame" }
   | { type: "pauseDiscussion" }
@@ -444,6 +475,9 @@ export interface PublicSeat {
   ready: boolean;
   revealedRole: RoleId | null;
   revealedRoleName: string | null;
+  revealedAlignment: Alignment | null;
+  isTraveller: boolean;
+  exiled: boolean;
 }
 
 export interface PublicView {
@@ -477,6 +511,19 @@ export interface PublicView {
     endsAt: number;
     votes: { playerId: string; name: string; yes: boolean | null }[];
   } | null;
+  currentExile: {
+    callerId: string;
+    callerName: string;
+    travellerId: string;
+    travellerName: string;
+    yesCount: number;
+    noCount: number;
+    pendingCount: number;
+    threshold: number;
+    endsAt: number;
+    votes: { playerId: string; name: string; yes: boolean | null }[];
+  } | null;
+  exileThreshold: number;
   nominationsToday: {
     nominatorName: string;
     nomineeName: string;
@@ -487,7 +534,7 @@ export interface PublicView {
   }[];
   onBlock: { id: string; name: string; votes: number } | null;
   timer: {
-    kind: "night" | "discussion" | "nominations" | "voting" | "none";
+    kind: "night" | "discussion" | "nominations" | "voting" | "exile" | "none";
     endsAt: number | null;
     paused: boolean;
     remainingMs: number | null;
@@ -527,6 +574,14 @@ export interface PlayerPrivateView {
   canVoteNewGame: boolean;
   hasVotedNewGame: boolean;
   canUseSlayer: boolean;
+  isTraveller: boolean;
+  canCallExile: boolean;
+  canExileVote: boolean;
+  canExileVoteYes: boolean;
+  hasExileVoted: boolean;
+  myExileVote: boolean | null;
+  canUseGunslinger: boolean;
+  gunslingerTargets: { id: string; name: string }[];
   nightPrompt: NightPrompt | null;
   spyGrimoire: { night: number; seats: GrimoireSeat[] } | null;
   journal: JournalEntry[];
@@ -542,6 +597,13 @@ export interface HostView extends PublicView {
 
 export interface PlayerView extends PublicView {
   you: PlayerPrivateView;
+}
+
+export interface SpectatorView extends PublicView {
+  spectator: true;
+  spectatorId: string;
+  spectatorName: string;
+  journal: JournalEntry[];
 }
 
 export interface PlayerStanding {
