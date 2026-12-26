@@ -1,5 +1,5 @@
 import { isImpaired, livingNonTravellerCount, livingPlayers } from "./helpers";
-import { addJournal, addJournalAll, addPublicLog } from "./log";
+import { addJournal, addPublicLog } from "./log";
 import { ROLES } from "./roles";
 import type { GameState, Winner } from "./types";
 
@@ -104,7 +104,6 @@ function finish(state: GameState, winner: Winner, reason: string): Winner {
   state.currentNomination = null;
   const winText = `${winner === "good" ? "Good" : "Evil"} wins. ${reason}`;
   addPublicLog(state, winText, "win");
-  addJournalAll(state, winText);
   return winner;
 }
 

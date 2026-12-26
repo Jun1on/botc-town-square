@@ -1,5 +1,5 @@
 import { makeId } from "./ids";
-import { addJournal, addJournalAll, addPublicLog } from "./log";
+import { addJournal, addPublicLog, ballotSummary } from "./log";
 import {
   isImpaired,
   isTraveller,
@@ -36,7 +36,6 @@ export function openNominations(state: GameState): void {
   state.daySkipIds = [];
   state.nominationEndsAt = Date.now() + state.settings.nominationSeconds * 1000;
   addPublicLog(state, "Nominations are open.", "phase");
-  addJournalAll(state, "Nominations are open.");
 }
 
 export function handleSkipPhase(state: GameState, playerId: string): void {
@@ -49,10 +48,13 @@ export function handleSkipPhase(state: GameState, playerId: string): void {
   const current = (state.daySkipIds ?? []).filter((id) =>
     state.players.some((p) => p.id === id && p.alive),
   );
+  const phase = state.phase === "discussion" ? "discussion" : "nominations";
   if (current.includes(playerId)) {
+    addJournal(state, playerId, `You withdrew your vote to skip ${phase}.`);
     state.daySkipIds = current.filter((id) => id !== playerId);
     return;
   }
+  addJournal(state, playerId, `You voted to skip ${phase}.`);
   current.push(playerId);
   state.daySkipIds = current;
   const threshold = skipThreshold(state);
@@ -67,6 +69,7 @@ export function handleSkipPhase(state: GameState, playerId: string): void {
 
 export function pauseDiscussion(state: GameState): void {
   if (state.phase !== "discussion" || state.discussionPaused) return;
+  addPublicLog(state, "Discussion paused.", "phase");
   state.discussionPaused = true;
   state.discussionRemainingMs = Math.max(0, (state.discussionEndsAt ?? Date.now()) - Date.now());
   state.discussionEndsAt = null;
@@ -74,6 +77,7 @@ export function pauseDiscussion(state: GameState): void {
 
 export function resumeDiscussion(state: GameState): void {
   if (state.phase !== "discussion" || !state.discussionPaused) return;
+  addPublicLog(state, "Discussion resumed.", "phase");
   state.discussionPaused = false;
   const remaining = state.discussionRemainingMs ?? state.settings.discussionSeconds * 1000;
   state.discussionEndsAt = Date.now() + remaining;
@@ -81,6 +85,7 @@ export function resumeDiscussion(state: GameState): void {
 
 export function addDiscussionMinute(state: GameState): void {
   if (state.phase !== "discussion") return;
+  addPublicLog(state, "One minute added to discussion.", "phase");
   if (state.discussionPaused) {
     state.discussionRemainingMs = (state.discussionRemainingMs ?? 0) + 60_000;
     return;
@@ -135,10 +140,6 @@ export function handleSlayerShot(state: GameState, slayerId: string, targetId: s
         `${shooter.name} claims Slayer and shoots ${target.name} — ${target.name} dies!`,
         "slayer",
       );
-      addJournalAll(
-        state,
-        `${shooter.name} claimed Slayer and shot ${target.name} — ${target.name} died!`,
-      );
     } else {
       state.lastSlayerShot = { ...state.lastSlayerShot!, hit: false };
       state.lastAnnouncement = {
@@ -154,10 +155,6 @@ export function handleSlayerShot(state: GameState, slayerId: string, targetId: s
         `${shooter.name} claims Slayer and shoots ${target.name} — nothing happens.`,
         "slayer",
       );
-      addJournalAll(
-        state,
-        `${shooter.name} claimed Slayer and shot ${target.name} — nothing happened.`,
-      );
       return;
     }
     maybeScarletWoman(state);
@@ -168,10 +165,6 @@ export function handleSlayerShot(state: GameState, slayerId: string, targetId: s
     state,
     `${shooter.name} claims Slayer and shoots ${target.name} — nothing happens.`,
     "slayer",
-  );
-  addJournalAll(
-    state,
-    `${shooter.name} claimed Slayer and shot ${target.name} — nothing happened.`,
   );
 }
 
@@ -195,7 +188,6 @@ export function handleNominate(state: GameState, nominatorId: string, nomineeId:
     state.minionNominatedToday = true;
   }
   addPublicLog(state, `${nominator.name} nominates ${nominee.name}.`, "nomination");
-  addJournalAll(state, `${nominator.name} nominates ${nominee.name}.`);
 
   // Witch curse: if cursed player nominates while more than 3 players live, they die immediately
   const witch = state.players.find((p) => (p.alive || p.keptAbility) && p.role === "witch" && !isImpaired(p));
@@ -203,7 +195,6 @@ export function handleNominate(state: GameState, nominatorId: string, nomineeId:
     state.nightActions.witchCursedId = null;
     killPlayer(state, nominator, "execution");
     addPublicLog(state, `A curse strikes ${nominator.name} dead upon nominating!`, "death");
-    addJournalAll(state, `A curse strikes ${nominator.name} dead upon nominating!`);
     state.lastAnnouncement = {
       id: makeId("ann"),
       kind: "witch",
@@ -231,7 +222,6 @@ function tryVirgin(state: GameState, nominator: Player, nominee: Player): boolea
     (nominator.role === "spy" && registersAsType(state, nominator, "townsfolk", "undertaker"));
   if (!nominatorIsTownsfolk) return false;
   addPublicLog(state, `${nominee.name} is the Virgin. ${nominator.name} is executed immediately.`, "execution");
-  addJournalAll(state, `${nominee.name} is the Virgin. ${nominator.name} is executed immediately.`);
   state.lastAnnouncement = {
     id: makeId("ann"),
     kind: "virgin",
@@ -293,6 +283,8 @@ export function handleVote(state: GameState, playerId: string, yes: boolean): vo
   player.hasVotedThisNomination = true;
   player.currentVote = yes;
   state.currentNomination.votes[player.id] = yes;
+  const nominee = requirePlayer(state, state.currentNomination.nomineeId);
+  addJournal(state, playerId, `You voted ${yes ? "yes" : "no"} on ${nominee.name}${!player.alive && yes ? " using your ghost vote" : ""}.`);
   if (!player.alive && yes) {
     player.ghostVoteAvailable = false;
   }
@@ -370,15 +362,12 @@ export function resolveVote(state: GameState): void {
     onBlock,
     tied,
   });
-  addPublicLog(
-    state,
-    tied
-      ? `${nominee.name} tied the vote with ${tally}. The block is cleared.`
-      : onBlock
-        ? `${nominee.name} is on the block with ${tally} votes.`
-        : `${nominee.name} received ${tally} votes (needed ${threshold}).`,
-    "vote",
-  );
+  const result = tied
+    ? `${nominee.name} tied the vote with ${tally}. The block is cleared.`
+    : onBlock
+      ? `${nominee.name} is on the block with ${tally} votes.`
+      : `${nominee.name} received ${tally} votes (needed ${threshold}).`;
+  addPublicLog(state, `${result} ${ballotSummary(state, nomination.votes)}`, "vote");
   state.currentNomination = null;
   state.phase = "nominations";
   const remaining = Math.max(
@@ -408,7 +397,6 @@ export function endDay(state: GameState): void {
   }
   state.executionMessage = "No one is executed today.";
   addPublicLog(state, state.executionMessage, "execution");
-  addJournalAll(state, state.executionMessage);
   state.nightActions.executedTodayId = null;
   state.nightActions.executedTodayRole = null;
   if (state.mastermindDay) {
@@ -452,7 +440,6 @@ function executePlayer(state: GameState, player: Player, cause: "execution" | "v
     if (foolSaves) player.foolUsed = true;
     state.executionMessage = `${player.name} is executed, but does not die!`;
     addPublicLog(state, state.executionMessage, "execution");
-    addJournalAll(state, state.executionMessage);
     state.lastAnnouncement = {
       id: makeId("ann"),
       kind: "survived",
@@ -475,7 +462,6 @@ function executePlayer(state: GameState, player: Player, cause: "execution" | "v
 
   state.executionMessage = `${player.name} is executed.`;
   addPublicLog(state, state.executionMessage, "execution");
-  addJournalAll(state, state.executionMessage);
   if (cause !== "virgin") {
     state.lastAnnouncement = {
       id: makeId("ann"),
@@ -611,7 +597,6 @@ export function handleGunslingerShot(state: GameState, shooterId: string, target
   state.gunslingerUsedToday = true;
   killPlayer(state, target, "gunslinger");
   addPublicLog(state, `${shooter.name} (Gunslinger) shoots ${target.name} — ${target.name} dies!`, "death");
-  addJournalAll(state, `${shooter.name} (Gunslinger) shot ${target.name}. ${target.name} died.`);
   state.lastAnnouncement = {
     id: makeId("ann"),
     kind: "slayer-hit",

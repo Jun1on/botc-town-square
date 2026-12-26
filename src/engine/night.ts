@@ -1,4 +1,4 @@
-import { addJournal, addJournalAll, addPublicLog } from "./log";
+import { addJournal, addPublicLog, setNightPrompt } from "./log";
 import {
   actingRole,
   aliveNeighbours,
@@ -175,7 +175,6 @@ export function beginNight(state: GameState): void {
   state.lastAnnouncement = null;
   ensureStorytellerState(state);
   addPublicLog(state, `Night ${state.nightNumber} begins.`, "phase");
-  addJournalAll(state, `Night ${state.nightNumber} begins.`);
   openCurrentNightStep(state);
 }
 
@@ -218,7 +217,7 @@ export function openCurrentNightStep(state: GameState): void {
     for (const actor of actors) {
       if (state.nightWaveSteps[actor.id]) continue;
       state.nightWaveSteps[actor.id] = step;
-      state.nightPrompts[actor.id] = promptFor(state, actor, step);
+      setNightPrompt(state, actor.id, promptFor(state, actor, step));
       hasAnyActor = true;
     }
   }
@@ -281,11 +280,6 @@ function firstNightMinionEvilInfo(state: GameState, player: Player) {
   }
   const demon = state.players.find((p) => ROLES[p.role].type === "demon");
   const minions = state.players.filter((p) => ROLES[p.role].type === "minion" && p.id !== player.id);
-  addJournal(
-    state,
-    player.id,
-    `You are evil. The Demon is ${demon?.name ?? "unknown"}. Fellow Minions: ${minions.map((m) => m.name).join(", ") || "none"}.`,
-  );
   return {
     demonName: demon?.name,
     minionNames: minions.map((m) => m.name),
@@ -331,7 +325,7 @@ function promptFor(state: GameState, player: Player, step: NightStepId): NightPr
         kind: "grimoire",
         title: "Spy",
         body: "The Grimoire is open to you.",
-        grimoire: grimoireForSpy(state),
+        grimoire: state.spySnapshot.seats,
         ...(evilInfo ? { evilInfo } : {}),
       };
     }
@@ -482,11 +476,6 @@ function actorForStep(state: GameState, step: NightStepId): Player | undefined {
 function minionInfoPrompt(state: GameState, player: Player): NightPrompt {
   const demon = state.players.find((p) => ROLES[p.role].type === "demon");
   const minions = state.players.filter((p) => ROLES[p.role].type === "minion" && p.id !== player.id);
-  addJournal(
-    state,
-    player.id,
-    `You are evil. The Demon is ${demon?.name ?? "unknown"}. Fellow Minions: ${minions.map((m) => m.name).join(", ") || "none"}.`,
-  );
   return {
     kind: "evilInfo",
     title: "Minion info",
@@ -499,16 +488,8 @@ function minionInfoPrompt(state: GameState, player: Player): NightPrompt {
 }
 
 function demonInfoPrompt(state: GameState): NightPrompt {
-  const demon = state.players.find((p) => ROLES[p.role].type === "demon");
   const minions = state.players.filter((p) => ROLES[p.role].type === "minion");
   const bluffs = state.demonBluffs.map(roleName);
-  if (demon) {
-    addJournal(
-      state,
-      demon.id,
-      `Your Minions: ${minions.map((m) => m.name).join(", ") || "none"}. Bluffs: ${bluffs.join(", ")}.`,
-    );
-  }
   return {
     kind: "evilInfo",
     title: "Demon info",
@@ -529,7 +510,6 @@ function washerwomanInfo(state: GameState, player: Player): string[] {
     const fake = falseWasherwomanPair(state, player);
     const pair = shuffle(state, [fake.subject, fake.decoy]);
     const lines = [`One of ${pair[0]!.name} or ${pair[1]!.name} is the ${roleName(fake.shown)}.`];
-    addJournal(state, player.id, lines[0]!);
     return lines;
   }
   const pool = othersAll.filter(
@@ -553,7 +533,6 @@ function washerwomanInfo(state: GameState, player: Player): string[] {
   const lines = [
     `One of ${pair[0]!.name} or ${pair[1]!.name} is the ${roleName(shown)}.`,
   ];
-  addJournal(state, player.id, lines[0]!);
   return lines;
 }
 
@@ -569,19 +548,16 @@ function librarianInfo(state: GameState, player: Player): string[] {
   });
   if (truthful && outsiders.length === 0) {
     const lines = ["Zero Outsiders are in play."];
-    addJournal(state, player.id, lines[0]!);
     return lines;
   }
   if (!truthful) {
     const fake = falseLibrarianResult(state, player);
     if (fake.kind === "zero") {
       const lines = ["Zero Outsiders are in play."];
-      addJournal(state, player.id, lines[0]!);
       return lines;
     }
     const pair = shuffle(state, [fake.subject, fake.decoy]);
     const lines = [`One of ${pair[0]!.name} or ${pair[1]!.name} is the ${roleName(fake.shown)}.`];
-    addJournal(state, player.id, lines[0]!);
     return lines;
   }
   const subject = outsiders.length > 0 ? pickOne(state, outsiders) : pickOne(state, othersAll);
@@ -599,7 +575,6 @@ function librarianInfo(state: GameState, player: Player): string[] {
   );
   const pair = shuffle(state, [subject, decoy]);
   const lines = [`One of ${pair[0]!.name} or ${pair[1]!.name} is the ${roleName(shown)}.`];
-  addJournal(state, player.id, lines[0]!);
   return lines;
 }
 
@@ -612,7 +587,6 @@ function investigatorInfo(state: GameState, player: Player): string[] {
     const fake = falseInvestigatorPair(state, player);
     const pair = shuffle(state, [fake.subject, fake.decoy]);
     const lines = [`One of ${pair[0]!.name} or ${pair[1]!.name} is the ${roleName(fake.shown)}.`];
-    addJournal(state, player.id, lines[0]!);
     return lines;
   }
   const minions = othersAll.filter((p) => {
@@ -634,7 +608,6 @@ function investigatorInfo(state: GameState, player: Player): string[] {
   );
   const pair = shuffle(state, [subject, decoy]);
   const lines = [`One of ${pair[0]!.name} or ${pair[1]!.name} is the ${roleName(shown)}.`];
-  addJournal(state, player.id, lines[0]!);
   return lines;
 }
 
@@ -649,7 +622,6 @@ function chefInfo(state: GameState, player: Player): string[] {
   }
   if (!truthful) pairs = falseChefPairs(state, pairs);
   const lines = [`There ${pairs === 1 ? "is" : "are"} ${pairs} pair${pairs === 1 ? "" : "s"} of evil players.`];
-  addJournal(state, player.id, lines[0]!);
   return lines;
 }
 
@@ -666,7 +638,6 @@ function empathInfo(state: GameState, player: Player): string[] {
     evil = falseEmpathCount(state, player, neighbours);
   }
   const lines = [`${evil} of your alive neighbours ${evil === 1 ? "is" : "are"} evil.`];
-  addJournal(state, player.id, lines[0]!);
   return lines;
 }
 
@@ -679,7 +650,6 @@ function fortuneTellerInfo(state: GameState, player: Player): string[] {
     : falseFortuneTellerYes(state, picks);
   const names = picks.map((p) => p.name).join(" and ");
   const lines = [yes ? `Yes. ${names} ping as a Demon.` : `No. Neither ${names} is a Demon.`];
-  addJournal(state, player.id, lines[0]!);
   return lines;
 }
 
@@ -689,7 +659,6 @@ function ravenkeeperInfo(state: GameState, player: Player): string[] {
   const truthful = !impaired || shouldShowTrueImpairedInfo(state);
   const shown = truthful ? shownCharacter(state, target, "ravenkeeper") : falseShownCharacter(state, target);
   const lines = [`${target.name} is the ${roleName(shown)}.`];
-  addJournal(state, player.id, lines[0]!);
   return lines;
 }
 
@@ -701,7 +670,6 @@ function undertakerInfo(state: GameState, player: Player): string[] {
     ? shownCharacter(state, executed, "undertaker")
     : falseShownCharacter(state, executed);
   const lines = [`${executed.name} was executed and is the ${roleName(shown)}.`];
-  addJournal(state, player.id, lines[0]!);
   return lines;
 }
 
@@ -746,7 +714,7 @@ export function handleNightChoose(state: GameState, playerId: string, targetIds:
     if (unique.length !== 2) throw new Error("Choose two players");
     state.nightActions.fortuneTellerPicks = unique;
     addJournal(state, playerId, `You checked ${unique.map((id) => requirePlayer(state, id).name).join(" and ")}.`);
-    state.nightPrompts[playerId] = promptFor(state, actor, step);
+    setNightPrompt(state, playerId, promptFor(state, actor, step));
     return;
   }
   if (step === "bureaucrat" || step === "thief") {
@@ -806,7 +774,7 @@ function applyNightChoice(state: GameState, step: NightStepId, actor: Player, ta
       return;
     case "ravenkeeper":
       state.nightActions.ravenkeeperTargetId = target.id;
-      state.nightPrompts[actor.id] = promptFor(state, actor, "ravenkeeper");
+      setNightPrompt(state, actor.id, promptFor(state, actor, "ravenkeeper"));
       return;
     default:
       throw new Error("This night step does not take a choice");
@@ -850,7 +818,7 @@ function resolveImpAttack(state: GameState, imp: Player, target: Player): void {
       heir.role = "imp";
       heir.believedRole = "imp";
       state.nightActions.starPassTargetId = heir.id;
-      addJournal(state, heir.id, "You are now the Imp.");
+      addJournal(state, heir.id, "The previous Imp killed themselves. You are now the Imp.");
       addJournal(state, imp.id, "You killed yourself. A Minion becomes the Imp.");
     } else {
       addJournal(state, imp.id, "You killed yourself.");
@@ -968,14 +936,14 @@ export function maybeAdvanceNight(state: GameState): void {
     if (!actor) continue;
     if (step === "fortuneTeller" && state.nightActions.fortuneTellerPicks.length === 2) {
       if (state.nightPrompts[actor.id]?.kind === "choose") {
-        state.nightPrompts[actor.id] = promptFor(state, actor, step);
+        setNightPrompt(state, actor.id, promptFor(state, actor, step));
         state.nightReadyIds = state.nightReadyIds.filter((id) => id !== actor.id);
         return;
       }
     }
     if (step === "ravenkeeper" && state.nightActions.ravenkeeperTargetId) {
       if (state.nightPrompts[actor.id]?.kind === "choose") {
-        state.nightPrompts[actor.id] = promptFor(state, actor, step);
+        setNightPrompt(state, actor.id, promptFor(state, actor, step));
         state.nightReadyIds = state.nightReadyIds.filter((id) => id !== actor.id);
         return;
       }
@@ -1060,9 +1028,6 @@ export function finishNight(state: GameState): void {
   state.dawnMessage =
     deaths.length === 0 ? "No one died in the night." : `${deaths.map((p) => p.name).join(", ")} died in the night.`;
   addPublicLog(state, state.dawnMessage, deaths.length > 0 ? "death" : "phase", "dawn");
-  for (const player of state.players) {
-    addJournal(state, player.id, state.dawnMessage, false, "dawn");
-  }
   state.phase = "dawn";
   state.nightPrompts = {};
   state.nightStepEndsAt = null;
@@ -1098,5 +1063,4 @@ export function beginDayFromDawn(state: GameState): void {
     player.currentVote = null;
   }
   addPublicLog(state, `Day ${state.dayNumber} discussion begins.`, "phase");
-  addJournalAll(state, `Day ${state.dayNumber} discussion begins.`);
 }

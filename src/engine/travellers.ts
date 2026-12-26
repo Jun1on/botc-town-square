@@ -7,7 +7,7 @@ import {
   requirePlayer,
   seatedPlayers,
 } from "./helpers";
-import { addJournal, addJournalAll, addPublicLog } from "./log";
+import { addJournal, addPublicLog, ballotSummary } from "./log";
 import { chance, pickOne } from "./rng";
 import { ROLES, TRAVELLER_IDS, roleName } from "./roles";
 import type { Alignment, GameState, NightPrompt, Player, RoleId } from "./types";
@@ -79,6 +79,7 @@ export function addTravellerPlayer(
   };
   state.players.push(player);
   state.journals[player.id] = [
+    ...state.publicLog.map(({ id, night, day, phase, text }) => ({ id, night, day, phase, text, private: false })),
     {
       id: makeId("j"),
       night: state.nightNumber,
@@ -89,7 +90,6 @@ export function addTravellerPlayer(
     },
   ];
   addPublicLog(state, `${player.name} joins as the ${roleName(role)}.`);
-  addJournalAll(state, `${player.name} joins as the ${roleName(role)}.`);
   addJournal(state, player.id, `You are ${alignment}.`, true);
   if (state.phase === "night") {
     state.nightPrompts[player.id] = SLEEP_PROMPT;
@@ -121,8 +121,7 @@ export function maybeScapegoatRedirect(state: GameState, condemned: Player): Pla
   );
   if (!scapegoat) return condemned;
   if (!chance(state, 0.5)) return condemned;
-  addPublicLog(state, `The Scapegoat is executed instead of ${condemned.name}.`, "execution");
-  addJournalAll(state, `The Scapegoat (${scapegoat.name}) is executed instead of ${condemned.name}.`);
+  addPublicLog(state, `The Scapegoat (${scapegoat.name}) is executed instead of ${condemned.name}.`, "execution");
   return scapegoat;
 }
 
@@ -156,7 +155,6 @@ export function handleCallExile(state: GameState, callerId: string, targetId: st
     endsAt: Date.now() + state.settings.voteSeconds * 1000,
   };
   addPublicLog(state, `${caller.name} calls for the exile of ${target.name}.`, "exile");
-  addJournalAll(state, `${caller.name} calls for the exile of ${target.name}.`);
   for (const player of state.players) {
     if (!player.isBot) continue;
     const yes = ((state.rngSeed + player.seat + state.dayNumber) % 2) === 0;
@@ -176,6 +174,8 @@ export function handleExileVote(state: GameState, playerId: string, yes: boolean
   const player = requirePlayer(state, playerId);
   if (!canExileVote(state, player)) throw new Error("You already voted on this exile");
   state.currentExile.votes[player.id] = yes;
+  const traveller = requirePlayer(state, state.currentExile.travellerId);
+  addJournal(state, playerId, `You voted ${yes ? "yes" : "no"} on exiling ${traveller.name}.`);
   if (state.players.every((p) => state.currentExile!.votes[p.id] !== undefined)) {
     resolveExile(state);
   }
@@ -213,8 +213,7 @@ export function resolveExile(state: GameState): void {
       state.nightActions.diedTodayIds.push(traveller.id);
     }
     state.executionMessage = `${traveller.name} is exiled.`;
-    addPublicLog(state, `${traveller.name} is exiled.`, "exile");
-    addJournalAll(state, `${traveller.name} is exiled.`);
+    addPublicLog(state, `${traveller.name} is exiled (${yesCount} of ${threshold} needed). ${ballotSummary(state, exile.votes)}`, "exile");
     state.lastAnnouncement = {
       id: makeId("ann"),
       kind: "exile",
@@ -227,8 +226,7 @@ export function resolveExile(state: GameState): void {
     checkWinCondition(state);
     return;
   }
-  addPublicLog(state, `${traveller.name} is not exiled (${yesCount} of ${threshold} needed).`, "exile");
-  addJournalAll(state, `${traveller.name} is not exiled.`);
+  addPublicLog(state, `${traveller.name} is not exiled (${yesCount} of ${threshold} needed). ${ballotSummary(state, exile.votes)}`, "exile");
 }
 
 export function firstVoteVoterIds(state: GameState): string[] {
@@ -282,7 +280,6 @@ export function maybeOpenButcherNomination(state: GameState): boolean {
   );
   state.nominationEndsAt = Date.now() + remaining;
   addPublicLog(state, `${butcher.name} (Butcher) may nominate again.`, "phase");
-  addJournalAll(state, `${butcher.name} (Butcher) may nominate again.`);
   return true;
 }
 

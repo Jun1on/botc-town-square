@@ -7,7 +7,7 @@ import {
   requirePlayer,
   seatedPlayers,
 } from "./helpers";
-import { addJournal } from "./log";
+import { addJournal, setNightPrompt } from "./log";
 import { chance, pickOne, shuffle } from "./rng";
 import { shownCharacter } from "./registration";
 import { ROLES, roleName } from "./roles";
@@ -381,7 +381,6 @@ export function extraPromptFor(state: GameState, player: Player, step: NightStep
       const line = gc
         ? `Your grandchild is ${gc.name} (${roleName(shownRole)}).`
         : "You have no grandchild.";
-      addJournal(state, player.id, line);
       return info("Grandmother", [line]);
     }
     case "sailor":
@@ -408,7 +407,6 @@ export function extraPromptFor(state: GameState, player: Player, step: NightStep
         const outs = state.players.filter((p) => ROLES[p.role].type === "outsider").map((p) => roleName(p.role));
         const line =
           outs.length > 0 ? `Outsiders in play: ${outs.join(", ")}.` : "There are no Outsiders in play.";
-        addJournal(state, player.id, line);
         return info("Godfather", [line]);
       }
       return {
@@ -520,7 +518,6 @@ export function extraPromptFor(state: GameState, player: Player, step: NightStep
       let count = picks.filter((id) => wokeSet.has(id)).length;
       if (lie) count = falseNumericNudge(count, 2);
       const line = `${count} of your chosen players woke tonight due to their ability.`;
-      addJournal(state, player.id, line);
       return info("Chambermaid", [line]);
     }
     case "zombuul":
@@ -586,7 +583,6 @@ export function extraPromptFor(state: GameState, player: Player, step: NightStep
       }
       if (lie) dist = falseClockmakerDistance(state, dist);
       const line = `The Demon is ${dist} seat${dist === 1 ? "" : "s"} from its nearest Minion.`;
-      addJournal(state, player.id, line);
       return info("Clockmaker", [line]);
     }
     case "dreamer": {
@@ -614,7 +610,6 @@ export function extraPromptFor(state: GameState, player: Player, step: NightStep
         evilRole = fake.evilRole;
       }
       const line = `${target.name} is either the ${roleName(goodRole)} or the ${roleName(evilRole)}.`;
-      addJournal(state, player.id, line);
       return info("Dreamer", [line]);
     }
     case "snakeCharmer":
@@ -630,28 +625,24 @@ export function extraPromptFor(state: GameState, player: Player, step: NightStep
       let n = state.anomalyCount ?? 0;
       if (lie) n = falseNumericNudge(n, Math.max(1, state.players.length));
       const line = `${n} player${n === 1 ? "'s ability" : "s' abilities"} worked abnormally since dawn.`;
-      addJournal(state, player.id, line);
       return info("Mathematician", [line]);
     }
     case "flowergirl": {
       let voted = Boolean(state.demonVotedToday);
       if (lie) voted = !voted;
       const line = voted ? "A Demon voted today." : "No Demon voted today.";
-      addJournal(state, player.id, line);
       return info("Flowergirl", [line]);
     }
     case "townCrier": {
       let nom = Boolean(state.minionNominatedToday);
       if (lie) nom = !nom;
       const line = nom ? "A Minion nominated today." : "No Minion nominated today.";
-      addJournal(state, player.id, line);
       return info("Town Crier", [line]);
     }
     case "oracle": {
       let deadEvil = state.players.filter((p) => !p.alive && playerAlignment(p) === "evil").length;
       if (lie) deadEvil = falseNumericNudge(deadEvil, Math.max(1, state.players.filter((p) => !p.alive).length));
       const line = `${deadEvil} dead player${deadEvil === 1 ? " is" : "s are"} evil.`;
-      addJournal(state, player.id, line);
       return info("Oracle", [line]);
     }
     case "savant": {
@@ -664,7 +655,6 @@ export function extraPromptFor(state: GameState, player: Player, step: NightStep
         ? `${framed.name} is evil.`
         : `There are ${evilCount + 1} evil players in total.`;
       const lines = lie ? [falseStmt, framedStmt] : shuffle(state, [trueStmt, falseStmt]);
-      addJournal(state, player.id, `Savant (1 true, 1 false): ${lines.join(" / ")}`);
       return info("Savant", lines);
     }
     case "seamstress": {
@@ -695,7 +685,6 @@ export function extraPromptFor(state: GameState, player: Player, step: NightStep
       const line = same
         ? `${a.name} and ${b.name} are the SAME alignment.`
         : `${a.name} and ${b.name} are DIFFERENT alignments.`;
-      addJournal(state, player.id, line);
       return info("Seamstress", [line]);
     }
     case "philosopher":
@@ -739,7 +728,6 @@ export function extraPromptFor(state: GameState, player: Player, step: NightStep
               )
             : shuffle(state, state.players.filter((p) => p.id !== player.id).map((p) => p.name)).slice(0, 2);
       const line = `The Demon who killed you is either ${pair[0] ?? "unknown"} or ${pair[1] ?? "unknown"}.`;
-      addJournal(state, player.id, line);
       return info("Sage", [line]);
     }
     case "evilTwin": {
@@ -749,7 +737,6 @@ export function extraPromptFor(state: GameState, player: Player, step: NightStep
         player.role === "eviltwin"
           ? `Your Good Twin is ${gt?.name ?? "unknown"} (${gt ? roleName(gt.role) : "unknown"}).`
           : `You are paired with the Evil Twin: ${et?.name ?? "unknown"}.`;
-      addJournal(state, player.id, line);
       return info("Evil Twin", [line]);
     }
     case "witch":
@@ -921,8 +908,9 @@ export function extraHandleNightChoose(
       return "done";
     }
     case "chambermaid": {
+      addJournal(state, actor.id, `Chambermaid: You checked ${targets.map((t) => t.name).join(" and ")}.`);
       state.nightActions.chambermaidPicks = unique;
-      state.nightPrompts[actor.id] = extraPromptFor(state, actor, "chambermaid");
+      setNightPrompt(state, actor.id, extraPromptFor(state, actor, "chambermaid"));
       return "info";
     }
     case "zombuul": {
@@ -969,7 +957,7 @@ export function extraHandleNightChoose(
     // ── Sects & Violets ──────────────────────────────────────────────────────
     case "dreamer": {
       state.nightActions.dreamerTargetId = unique[0]!;
-      state.nightPrompts[actor.id] = extraPromptFor(state, actor, "dreamer");
+      setNightPrompt(state, actor.id, extraPromptFor(state, actor, "dreamer"));
       return "info";
     }
     case "snakeCharmer": {
@@ -993,11 +981,12 @@ export function extraHandleNightChoose(
     case "seamstress": {
       actor.onceUsed = true;
       state.nightActions.seamstressPicks = unique;
-      state.nightPrompts[actor.id] = extraPromptFor(state, actor, "seamstress");
+      setNightPrompt(state, actor.id, extraPromptFor(state, actor, "seamstress"));
       return "info";
     }
     case "philosopher": {
       actor.onceUsed = true;
+      addJournal(state, actor.id, `Philosopher: You chose ${targets[0]!.name}.`);
       const inPlay = new Set(state.players.map((p) => p.role));
       const pool = script.townsfolk.filter((r) => !inPlay.has(r) && r !== "philosopher");
       if (!isImpaired(actor) && pool.length > 0) {
@@ -1016,9 +1005,8 @@ export function extraHandleNightChoose(
         const framed = frameTarget(state);
         isEvil = framed?.id === target.id ? true : !isEvil;
       }
-      const line = `Artist: ${target.name} is ${isEvil ? "EVIL" : "GOOD"}.`;
-      addJournal(state, actor.id, line);
-      state.nightPrompts[actor.id] = info("Artist", [line]);
+      const line = `${target.name} is ${isEvil ? "EVIL" : "GOOD"}.`;
+      setNightPrompt(state, actor.id, info("Artist", [line]));
       return "info";
     }
     case "witch": {
