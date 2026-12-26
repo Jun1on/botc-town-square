@@ -3,7 +3,7 @@
 @import "tailwindcss/utilities.css" layer(utilities) source(none);
 
 /* The standalone stylesheet is precompiled, so list any utility it doesn't already ship. */
-@source inline("break-all max-h-40 max-h-64 max-w-xl mb-4 mt-3 mt-auto rounded-3xl text-4xl");
+@source inline("break-all max-h-40 max-h-64 max-w-xl mb-4 mt-3 mt-auto rounded-3xl text-4xl capitalize shrink-0");
 @source inline("tracking-[0.18em] tracking-[0.2em] tracking-tight");
 @source inline("sm:flex-wrap sm:text-lg sm:text-xl sm:text-2xl sm:text-3xl sm:text-4xl sm:text-5xl sm:w-auto");
 
@@ -191,7 +191,7 @@ body {
 
 .ready-track {
   height: 6px;
-  margin: 6px 0 10px;
+  margin: 6px 0 0;
   overflow: hidden;
   border-radius: 999px;
   background: var(--color-kumo-line);
@@ -205,6 +205,7 @@ body {
 
 .ready-list {
   display: flex;
+  margin-top: 10px;
   flex-wrap: wrap;
   gap: 6px;
   margin: 0;
@@ -257,10 +258,109 @@ body {
 }
 
 .role-card {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
   border-radius: 20px;
-  padding: 16px;
+  padding: 14px 16px;
+  text-align: left;
+  color: inherit;
   background: var(--color-kumo-elevated);
   border: 1px solid var(--color-kumo-line);
+}
+
+.role-card-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.role-card .role-token {
+  margin: 0;
+}
+
+.role-card-eyebrow {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-kumo-subtle);
+}
+
+.role-card-name {
+  font-size: 1.5rem;
+  font-weight: 650;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+}
+
+.role-card-hint {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+  font-size: 0.75rem;
+  color: var(--color-kumo-subtle);
+}
+
+.role-card-body {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-kumo-line);
+}
+
+.phone-timer {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1.1;
+}
+
+.phone-timer span {
+  font-size: 0.6875rem;
+  text-transform: capitalize;
+  color: var(--color-kumo-subtle);
+}
+
+.phone-timer strong {
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.phase-note {
+  margin-top: 4px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  text-align: center;
+  background: var(--color-kumo-tint);
+}
+
+.phase-banner {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--color-kumo-subtle);
+}
+
+.journal-entry {
+  padding: 8px 12px;
+  border-radius: 12px;
+  font-size: 0.875rem;
+  background: var(--color-kumo-tint);
+}
+
+.lobby-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 40px;
+  padding: 0 4px;
+  border-bottom: 1px solid var(--color-kumo-line);
+}
+
+.lobby-row:last-child {
+  border-bottom: 0;
 }
 
 .phone-dock {
@@ -282,7 +382,24 @@ body {
 .tab-row {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
+  gap: 4px;
+  margin-top: 12px;
+  padding: 4px;
+  border-radius: 14px;
+  background: var(--color-kumo-tint);
+}
+
+.tab {
+  min-height: 40px;
+  border-radius: 10px;
+  font-weight: 600;
+  color: var(--color-kumo-subtle);
+}
+
+.tab.is-active {
+  color: var(--color-kumo-default);
+  background: var(--color-kumo-elevated);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.12);
 }
 
 .host-lobby-grid,
@@ -332,6 +449,6 @@ body {
   }
 
   .role-card {
-    padding: 20px;
+    padding: 18px 20px;
   }
 }

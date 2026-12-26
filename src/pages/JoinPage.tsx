@@ -32,13 +32,22 @@ export default function JoinPage() {
   };
 
   return (
-    <main className="page-shell page-shell-narrow flex min-h-dvh flex-col justify-center">
+    <main className="page-shell page-shell-narrow flex min-h-dvh flex-col justify-center gap-4">
+      <div className="text-center">
+        <p className="text-sm text-kumo-subtle">You're joining</p>
+        <h1 className="text-4xl font-semibold tracking-[0.2em]">{code.toUpperCase()}</h1>
+      </div>
       <LayerCard>
-        <LayerCard.Secondary>Join {code.toUpperCase()}</LayerCard.Secondary>
         <LayerCard.Primary>
           <div className="flex flex-col gap-3">
-            <Input label="Your name" value={name} onChange={(e) => setName(e.target.value)} />
-            <Button className="w-full" variant="primary" size="lg" loading={busy} onClick={() => void join()}>
+            <Input
+              label="Your name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Ada"
+              autoComplete="nickname"
+            />
+            <Button className="w-full" variant="primary" size="lg" loading={busy} disabled={!name.trim()} onClick={() => void join()}>
               Take a seat
             </Button>
             {error && <p className="text-kumo-danger">{error}</p>}

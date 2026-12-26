@@ -97,13 +97,13 @@ export default function HostRoomPage() {
           <Text variant="secondary">Town Square</Text>
           <div className="flex items-center gap-3">
             <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{code}</h1>
-            <Badge variant="info">{lobby?.phase ?? "lobby"}</Badge>
+            <Badge variant="info">{hostView ? phaseName(hostView) : (lobby?.phase ?? "lobby")}</Badge>
           </div>
         </div>
         <div className="flex items-end gap-3">
           {hostView && hostView.timer.kind !== "none" && (
             <div className="text-right">
-              <div className="text-sm text-kumo-subtle">{hostView.timer.kind}</div>
+              <div className="text-sm capitalize text-kumo-subtle">{hostView.timer.kind}</div>
               <div className="timer-xl">{formatMs(remainingMs)}</div>
             </div>
           )}
@@ -282,7 +282,7 @@ function HostGame({
     <div className="host-game-grid">
       <section className="rounded-3xl border border-kumo-line bg-kumo-base p-3 sm:p-4">
         <div className="mb-3 text-center">
-          <div className="text-sm uppercase tracking-[0.2em] text-kumo-subtle">{phaseLabel}</div>
+          <div className="phase-banner">{phaseLabel}</div>
           {view.currentNomination && (
             <div className="mt-2 text-xl font-semibold sm:text-2xl">
               {view.currentNomination.nominatorName} nominates {view.currentNomination.nomineeName}
@@ -299,7 +299,7 @@ function HostGame({
           )}
           {view.winReason && <div className="mt-2 text-lg text-kumo-subtle">{view.winReason}</div>}
         </div>
-        {view.phase === "night" && <ReadyStatus seats={view.seats} round={view.nightRound} />}
+        {view.phase === "night" && <ReadyStatus seats={view.seats} round={view.nightRound} showNames />}
         <TownSquare seats={view.seats} highlightId={view.currentNomination?.nomineeId} />
       </section>
       <aside className="flex flex-col gap-3">
@@ -377,6 +377,31 @@ function HostGame({
       </aside>
     </div>
   );
+}
+
+function phaseName(view: HostView) {
+  switch (view.phase) {
+    case "lobby":
+      return "Lobby";
+    case "night":
+      return `Night ${view.nightNumber}`;
+    case "dawn":
+      return "Dawn";
+    case "discussion":
+      return `Day ${view.dayNumber}`;
+    case "nominations":
+      return "Nominations";
+    case "voting":
+      return "Voting";
+    case "execution":
+      return "Execution";
+    case "gameover":
+      return view.winner === "good" ? "Good wins" : "Evil wins";
+    default: {
+      const exhaustive: never = view.phase;
+      return exhaustive;
+    }
+  }
 }
 
 function formatSeconds(seconds: number): string {

@@ -47,7 +47,7 @@ export default function HomePage() {
   };
 
   return (
-    <main className="page-shell flex min-h-dvh flex-col justify-center gap-6">
+    <main className="page-shell flex min-h-dvh flex-col justify-center gap-8">
       <div className="max-w-2xl">
         <Text variant="secondary">Unofficial automated Storyteller</Text>
         <h1 className="mt-2 text-4xl font-semibold tracking-tight sm:text-5xl">Town Square</h1>
@@ -75,7 +75,10 @@ export default function HomePage() {
               <Input
                 label="Room code"
                 value={code}
-                onChange={(e) => setCode(e.target.value.toUpperCase())}
+                onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 4))}
+                autoCapitalize="characters"
+                autoComplete="off"
+                inputMode="text"
                 placeholder="ABCD"
               />
               <Input
@@ -84,7 +87,13 @@ export default function HomePage() {
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Ada"
               />
-              <Button className="w-full" size="lg" loading={busy} onClick={() => void join()}>
+              <Button
+                className="w-full"
+                size="lg"
+                loading={busy}
+                disabled={code.length !== 4 || !name.trim()}
+                onClick={() => void join()}
+              >
                 Join
               </Button>
             </div>

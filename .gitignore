@@ -1,7 +1,12 @@
-node_modules/
-dist/
-.wrangler/
-.next/
-coverage/
+node_modules
+.next
+dist
+.pglite
+*.log
+.DS_Store
+coverage
 .env
 .env.*
+tsconfig.tsbuildinfo
+.wrangler
+.dev.vars*
