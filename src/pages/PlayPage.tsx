@@ -16,11 +16,13 @@ import {
 import { Badge, Button, Collapsible, LayerCard, Select, Text } from "@fldr/ui";
 import { GameOverBanner } from "@/components/GameOverBanner";
 import { HostGameControls, HostPlayerManager, HostSettingsForm, LobbyNameForm } from "@/components/HostControls";
+import { JournalEntries } from "@/components/JournalEntries";
 import { LobbySeatList } from "@/components/LobbySeatList";
 import { isDevMode } from "@/lib/devMode";
 import { PhaseDial } from "@/components/PhaseDial";
 import { ReadyButton } from "@/components/ReadyButton";
 import { ReadyStatus } from "@/components/ReadyStatus";
+import { RoleCard } from "@/components/RoleCard";
 import { RoleToken } from "@/components/RoleToken";
 import { ScriptList, ScriptSheet } from "@/components/ScriptSheet";
 import { StandingsBoard } from "@/components/StandingsBoard";
@@ -45,7 +47,7 @@ export default function PlayPage() {
   const isDesktop = useIsDesktop();
   const tapWord = coarse ? "Tap" : "Click";
   const [session, setSession] = useState(() => loadPlayer(code));
-  const [hidden, setHidden] = useState(false);
+  const [hidden, setHidden] = useState(true);
   const [showGrimoire, setShowGrimoire] = useState(true);
   const [picks, setPicks] = useState<string[]>([]);
   const [tab, setTab] = useState<"table" | "journal" | "script" | "host">("table");
@@ -167,7 +169,7 @@ export default function PlayPage() {
     setPicks([]);
     setError(null);
     setPendingKey(null);
-    setHidden(false);
+    setHidden(true);
     setShowGrimoire(true);
     setTab("table");
     setGameOverView("results");
@@ -513,14 +515,12 @@ export default function PlayPage() {
 
               {gameOverView === "journal" && (
                 <div className="play-gameover-subview flex flex-col gap-2">
-                  {playerView.you.journal.length === 0 && (
-                    <p className="py-4 text-center text-sm text-kumo-subtle">No journal entries.</p>
-                  )}
-                  {[...playerView.you.journal].reverse().map((entry) => (
-                    <div key={entry.id} className="journal-entry">
-                      <ColoredText text={entry.text} seats={playerView.seats} />
-                    </div>
-                  ))}
+                  <JournalEntries
+                    entries={playerView.you.journal}
+                    seats={playerView.seats}
+                    emptyLabel="No journal entries."
+                    emptyClassName="py-4 text-center text-sm text-kumo-subtle"
+                  />
                 </div>
               )}
 
@@ -530,71 +530,21 @@ export default function PlayPage() {
         }
 
         const roleCardEl = (
-          <button
-            type="button"
-            className="role-card"
-            aria-pressed={!hidden}
-            onClick={() => setHidden((v) => !v)}
-          >
-            <div className="role-card-head">
-              {hidden ? (
-                <span className="role-token role-token-lg text-kumo-subtle" aria-hidden>
-                  <EyeSlash size={24} />
-                </span>
-              ) : (
-                <RoleToken role={cardRole} size="lg" />
-              )}
-              <div className="min-w-0 flex-1">
-                <div className="role-card-eyebrow">Your role</div>
-                <div className="role-card-name truncate">{hidden ? "Hidden" : cardRoleName}</div>
-                {(!playerView.you.alive ||
-                  (!hidden &&
-                    (playerView.you.masterName ||
-                      playerView.you.grandchildName ||
-                      playerView.you.twinName))) && (
-                  <div className="mt-1 flex flex-wrap gap-1">
-                    {!playerView.you.alive && (
-                      <Badge variant="neutral">
-                        {playerView.you.ghostVoteAvailable ? "Ghost vote" : "Dead"}
-                      </Badge>
-                    )}
-                    {!hidden && playerView.you.masterName && (
-                      <Badge variant="info">Master: {playerView.you.masterName}</Badge>
-                    )}
-                    {!hidden && playerView.you.grandchildName && (
-                      <Badge variant="info">Grandchild: {playerView.you.grandchildName}</Badge>
-                    )}
-                    {!hidden && playerView.you.twinName && (
-                      <Badge variant="error">Twin: {playerView.you.twinName}</Badge>
-                    )}
-                  </div>
-                )}
-              </div>
-              <span className="role-card-toggle">
-                {hidden ? <Eye size={16} aria-hidden /> : <EyeSlash size={16} aria-hidden />}
-                {hidden ? "Show" : "Hide"}
-              </span>
-            </div>
-            {!hidden && (
-              <div className="role-card-body">
-                <p className="text-kumo-subtle">{playerView.you.believedAbility}</p>
-                {playerView.you.teammates.length > 0 && (
-                  <div className="mt-1 flex flex-wrap items-center gap-1.5 text-sm">
-                    <span>Evil team:</span>
-                    {playerView.you.teammates.map((t) => (
-                      <span key={t.id} className={`team-tag is-${t.roleType}`}>
-                        <span className="team-tag-kind">{t.roleType === "demon" ? "Demon" : "Minion"}</span>
-                        <ColoredText text={t.name} seats={playerView.seats} />
-                      </span>
-                    ))}
-                  </div>
-                )}
-                {playerView.you.bluffs.length > 0 && (
-                  <p className="mt-1 text-sm">Bluffs: {playerView.you.bluffs.join(", ")}</p>
-                )}
-              </div>
-            )}
-          </button>
+          <RoleCard
+            role={cardRole}
+            roleName={cardRoleName ?? ""}
+            ability={playerView.you.believedAbility}
+            hidden={hidden}
+            onToggleHidden={() => setHidden((v) => !v)}
+            alive={playerView.you.alive}
+            ghostVoteAvailable={playerView.you.ghostVoteAvailable}
+            masterName={playerView.you.masterName}
+            grandchildName={playerView.you.grandchildName}
+            twinName={playerView.you.twinName}
+            teammates={playerView.you.teammates}
+            bluffs={playerView.you.bluffs}
+            seats={playerView.seats}
+          />
         );
 
         const tableEl = (
@@ -690,14 +640,13 @@ export default function PlayPage() {
 
             {activeTab === "journal" && (
               <div className="flex flex-col gap-2 py-2">
-                {playerView.you.journal.length === 0 && (
-                  <p className="py-2 text-center text-xs text-kumo-subtle">No journal entries yet.</p>
-                )}
-                {[...playerView.you.journal].reverse().map((entry) => (
-                  <div key={entry.id} className="journal-entry">
-                    <ColoredText text={entry.text} seats={playerView.seats} />
-                  </div>
-                ))}
+                <JournalEntries
+                  entries={playerView.you.journal}
+                  seats={playerView.seats}
+                  hidden={hidden}
+                  emptyLabel="No journal entries yet."
+                  emptyClassName="py-2 text-center text-xs text-kumo-subtle"
+                />
               </div>
             )}
 
@@ -788,7 +737,7 @@ export default function PlayPage() {
               />
             )}
 
-            {playerView.you.canUseSlayer && (
+            {playerView.you.canUseSlayer && !hidden && (
               <SlayerPanel
                 seats={playerView.seats}
                 onShoot={(targetId) => void act({ type: "slayerShot", targetId }).catch(() => undefined)}
@@ -986,10 +935,11 @@ function NightPanel({
     prompt.infoLines.length === 0 ||
     prompt.body.trim() !== prompt.infoLines.join(" ").trim();
   const maskToken = hidden || prompt.kind === "sleep";
+  const concealNight = hidden && prompt.kind !== "sleep";
 
   return (
     <LayerCard>
-      <LayerCard.Secondary>{prompt.title}</LayerCard.Secondary>
+      <LayerCard.Secondary>{concealNight ? "Night" : prompt.title}</LayerCard.Secondary>
       <LayerCard.Primary>
         <div className="mb-2 flex items-start gap-2.5">
           {prompt.kind === "sleep" ? (
@@ -1002,19 +952,25 @@ function NightPanel({
             <RoleToken role={believedRole} size="sm" />
           )}
           <div className="min-w-0 flex-1">
-            {showBody && (
-              <p className="text-sm text-kumo-subtle">
-                {prompt.grimoire ? "Grimoire is open on the table above." : prompt.body}
-              </p>
+            {concealNight ? (
+              <p className="text-sm text-kumo-subtle">Reveal your role to take tonight's action.</p>
+            ) : (
+              <>
+                {showBody && (
+                  <p className="text-sm text-kumo-subtle">
+                    {prompt.grimoire ? "Grimoire is open on the table above." : prompt.body}
+                  </p>
+                )}
+                {prompt.infoLines?.map((line) => (
+                  <p key={line} className="font-medium">
+                    {line}
+                  </p>
+                ))}
+              </>
             )}
-            {prompt.infoLines?.map((line) => (
-              <p key={line} className="font-medium">
-                {line}
-              </p>
-            ))}
           </div>
         </div>
-        {prompt.evilInfo && (
+        {!concealNight && prompt.evilInfo && (
           <div className="mb-2 text-sm">
             {prompt.evilInfo.demonName && (
               <p className="flex flex-wrap items-center gap-1.5">
@@ -1032,14 +988,14 @@ function NightPanel({
             {prompt.evilInfo.bluffs && <p>Bluffs: {prompt.evilInfo.bluffs.join(", ")}</p>}
           </div>
         )}
-        {prompt.grimoire && onViewTable && (
+        {!concealNight && prompt.grimoire && onViewTable && (
           <div className="mb-2">
             <Button variant="outline" size="sm" className="w-full" onClick={onViewTable}>
               <Eye size={15} aria-hidden /> View Grimoire on table
             </Button>
           </div>
         )}
-        {!ready && prompt.kind === "choose" && (
+        {!concealNight && !ready && prompt.kind === "choose" && (
           <div className="mb-2 flex flex-col gap-2">
             {chooseCount === 1 ? (
               <PlayerSelect
@@ -1072,7 +1028,7 @@ function NightPanel({
             )}
           </div>
         )}
-        {prompt.kind !== "sleep" && (
+        {prompt.kind !== "sleep" && (!concealNight || ready) && (
           <ReadyButton
             kind={prompt.kind}
             ready={ready}
@@ -1082,7 +1038,7 @@ function NightPanel({
             onConfirm={onConfirm}
           />
         )}
-        {!ready && onSkip && (
+        {!concealNight && !ready && onSkip && (
           <Button
             type="button"
             className="mobile-action-btn mt-2 w-full"
