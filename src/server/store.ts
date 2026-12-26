@@ -1,0 +1,312 @@
+import { DEFAULT_SETTINGS, applyAction, markDawn, newGame, startGame, tick } from "../engine/engine";
+import { makeSecret, secretsMatch } from "../engine/ids";
+import { hostView, playerView } from "../engine/view";
+import type { ClientAction, GameState, HostView, PlayerView, RoomSettings } from "../engine/types";
+
+export interface SeatRecord {
+  id: string;
+  name: string;
+  token: string;
+  connected: boolean;
+}
+
+export interface RoomRecord {
+  code: string;
+  hostToken: string;
+  seats: SeatRecord[];
+  settings: RoomSettings;
+  game: GameState;
+  createdAt: number;
+  lastActiveAt: number;
+  rev?: number;
+}
+
+const ROOM_IDLE_MS = 3 * 60 * 60 * 1000;
+const ROOM_MAX_AGE_MS = 8 * 60 * 60 * 1000;
+
+export function createRoomRecord(code: string): RoomRecord {
+  const now = Date.now();
+  return {
+    code: code.toUpperCase(),
+    hostToken: makeSecret(),
+    seats: [],
+    settings: { ...DEFAULT_SETTINGS },
+    game: newGame(DEFAULT_SETTINGS),
+    createdAt: now,
+    lastActiveAt: now,
+  };
+}
+
+export function roomExpired(room: RoomRecord, now = Date.now()): boolean {
+  return now - room.lastActiveAt > ROOM_IDLE_MS || now - room.createdAt > ROOM_MAX_AGE_MS;
+}
+
+export function touchRoom(room: RoomRecord): void {
+  room.lastActiveAt = Date.now();
+}
+
+export function joinRoom(
+  room: RoomRecord,
+  name: string,
+  token?: string,
+): { playerId: string; token: string } {
+  touchRoom(room);
+  const trimmed = name.trim().slice(0, 20);
+  if (!trimmed) throw new Error("Enter a name");
+
+  if (token) {
+    const existing = room.seats.find((s) => secretsMatch(s.token, token));
+    if (existing) {
+      existing.connected = true;
+      if (trimmed && trimmed.toLowerCase() !== existing.name.toLowerCase()) {
+        const taken = room.seats.some(
+          (s) => s.id !== existing.id && s.name.toLowerCase() === trimmed.toLowerCase(),
+        );
+        if (!taken) existing.name = trimmed;
+      }
+      syncPlayers(room);
+      return { playerId: existing.id, token: existing.token };
+    }
+  }
+
+  const byName = room.seats.find((s) => s.name.toLowerCase() === trimmed.toLowerCase());
+  if (byName) {
+    throw new Error("That name is already taken");
+  }
+
+  if (room.game.phase !== "lobby" && room.game.phase !== "gameover") {
+    throw new Error("That game has already started");
+  }
+  if (room.seats.length >= 15) throw new Error("This room is full");
+
+  const seat: SeatRecord = {
+    id: makeSecret(),
+    name: trimmed,
+    token: makeSecret(),
+    connected: true,
+  };
+  room.seats.push(seat);
+  syncPlayers(room);
+  return { playerId: seat.id, token: seat.token };
+}
+
+export function updateLobby(
+  room: RoomRecord,
+  hostToken: string,
+  patch: {
+    settings?: Partial<RoomSettings>;
+    order?: string[];
+    kickId?: string;
+  },
+): void {
+  requireHost(room, hostToken);
+  if (room.game.phase !== "lobby" && room.game.phase !== "gameover") {
+    throw new Error("Lobby settings can only change between games");
+  }
+  if (patch.settings) {
+    room.settings = {
+      discussionSeconds: clamp(patch.settings.discussionSeconds ?? room.settings.discussionSeconds, 30, 600),
+      voteSeconds: clamp(patch.settings.voteSeconds ?? room.settings.voteSeconds, 15, 120),
+      nominationSeconds: clamp(patch.settings.nominationSeconds ?? room.settings.nominationSeconds, 30, 600),
+      teensyville: patch.settings.teensyville ?? room.settings.teensyville,
+    };
+    room.game.settings = room.settings;
+  }
+  if (patch.kickId) {
+    room.seats = room.seats.filter((s) => s.id !== patch.kickId);
+  }
+  if (patch.order) {
+    const map = new Map(room.seats.map((s) => [s.id, s]));
+    const next = patch.order.map((id) => map.get(id)).filter((s): s is SeatRecord => Boolean(s));
+    for (const seat of room.seats) {
+      if (!next.some((s) => s.id === seat.id)) next.push(seat);
+    }
+    room.seats = next;
+  }
+  syncPlayers(room);
+  touchRoom(room);
+}
+
+export function startRoom(room: RoomRecord, hostToken: string): void {
+  requireHost(room, hostToken);
+  room.game.settings = room.settings;
+  room.game = startGame(
+    room.game,
+    room.seats.map((s) => ({ id: s.id, name: s.name, isBot: false })),
+  );
+  markDawn(room.game);
+  touchRoom(room);
+}
+
+export function act(
+  room: RoomRecord,
+  auth: { hostToken?: string; playerToken?: string },
+  action: ClientAction,
+): void {
+  if (action.type === "playAgain") {
+    requireHost(room, auth.hostToken ?? "");
+    const seats = room.seats;
+    room.game = newGame(room.settings);
+    room.seats = seats;
+    syncPlayers(room);
+    touchRoom(room);
+    return;
+  }
+  if (secretsMatch(auth.hostToken, room.hostToken) && isHostAction(action)) {
+    room.game = applyAction(room.game, { kind: "host" }, action);
+    markDawn(room.game);
+    touchRoom(room);
+    return;
+  }
+  const seat = room.seats.find((s) => secretsMatch(s.token, auth.playerToken));
+  if (!seat) throw new Error("Not authorized");
+  room.game = applyAction(room.game, { kind: "player", playerId: seat.id }, action);
+  markDawn(room.game);
+  touchRoom(room);
+}
+
+export function viewFor(
+  room: RoomRecord,
+  auth: { hostToken?: string; playerToken?: string },
+): HostView | PlayerView {
+  tickRoom(room);
+  if (secretsMatch(auth.hostToken, room.hostToken)) {
+    return hostView(room.game, room.code);
+  }
+  const seat = room.seats.find((s) => secretsMatch(s.token, auth.playerToken));
+  if (!seat) throw new Error("Not authorized");
+  if (room.game.phase === "lobby" || room.game.players.length === 0) {
+    return hostView(room.game, room.code);
+  }
+  return playerView(room.game, seat.id);
+}
+
+export function lobbySnapshot(room: RoomRecord) {
+  return {
+    code: room.code,
+    rev: room.rev ?? 0,
+    phase: room.game.phase,
+    settings: room.settings,
+    seats: room.seats.map((s, index) => ({
+      id: s.id,
+      name: s.name,
+      seat: index,
+      connected: s.connected,
+    })),
+  };
+}
+
+export function tickRoom(room: RoomRecord): boolean {
+  const changed = tick(room.game);
+  if (changed) markDawn(room.game);
+  return changed;
+}
+
+export function setConnected(room: RoomRecord, token: string, connected: boolean): void {
+  const seat = room.seats.find((s) => secretsMatch(s.token, token));
+  if (seat) {
+    seat.connected = connected;
+    syncPlayers(room);
+  }
+}
+
+export function nextAlarmAt(room: RoomRecord): number | null {
+  const game = room.game;
+  const candidates = [
+    phaseDeadline(game),
+    room.lastActiveAt + ROOM_IDLE_MS,
+    room.createdAt + ROOM_MAX_AGE_MS,
+  ].filter((value): value is number => typeof value === "number");
+  if (candidates.length === 0) return null;
+  return Math.min(...candidates);
+}
+
+// Only the current phase's deadline: an expired one from an earlier phase would re-fire the alarm forever.
+function phaseDeadline(game: GameState): number | null {
+  switch (game.phase) {
+    case "dawn":
+    case "execution":
+      return game.discussionEndsAt;
+    case "discussion":
+      return game.discussionPaused ? null : game.discussionEndsAt;
+    case "nominations":
+      return game.nominationEndsAt;
+    case "voting":
+      return game.currentNomination?.endsAt ?? null;
+    case "lobby":
+    case "night":
+    case "gameover":
+      return null;
+    default: {
+      const exhaustive: never = game.phase;
+      return exhaustive;
+    }
+  }
+}
+
+function requireHost(room: RoomRecord, hostToken: string): void {
+  if (!secretsMatch(room.hostToken, hostToken)) throw new Error("Only the host can do that");
+}
+
+function syncPlayers(room: RoomRecord): void {
+  if (room.game.phase !== "lobby") {
+    for (const player of room.game.players) {
+      const seat = room.seats.find((s) => s.id === player.id);
+      if (seat) {
+        player.connected = seat.connected;
+        player.name = seat.name;
+      }
+    }
+    return;
+  }
+  room.game.players = room.seats.map((seat, index) => ({
+    id: seat.id,
+    name: seat.name,
+    seat: index,
+    isBot: false,
+    connected: seat.connected,
+    alive: true,
+    ghostVoteAvailable: false,
+    role: "washerwoman",
+    believedRole: "washerwoman",
+    poisoned: false,
+    protected: false,
+    masterId: null,
+    slayerUsed: false,
+    virginAbilityUsed: false,
+    nominatedToday: false,
+    beenNominatedToday: false,
+    hasVotedThisNomination: false,
+    currentVote: null,
+  }));
+}
+
+function isHostAction(action: ClientAction): boolean {
+  switch (action.type) {
+    case "pauseDiscussion":
+    case "resumeDiscussion":
+    case "addDiscussionMinute":
+    case "openNominations":
+    case "endDay":
+    case "skipNightWait":
+    case "advancePhase":
+    case "playAgain":
+    case "startGame":
+      return true;
+    case "nightChoose":
+    case "nightConfirm":
+    case "nightReady":
+    case "slayerShot":
+    case "nominate":
+    case "vote":
+      return false;
+    default: {
+      const exhaustive: never = action;
+      return exhaustive;
+    }
+  }
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, Math.round(value)));
+}

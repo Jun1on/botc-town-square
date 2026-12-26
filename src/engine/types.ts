@@ -1,0 +1,328 @@
+export type RoleId =
+  | "washerwoman"
+  | "librarian"
+  | "investigator"
+  | "chef"
+  | "empath"
+  | "fortuneteller"
+  | "undertaker"
+  | "monk"
+  | "ravenkeeper"
+  | "virgin"
+  | "slayer"
+  | "soldier"
+  | "mayor"
+  | "butler"
+  | "drunk"
+  | "recluse"
+  | "saint"
+  | "poisoner"
+  | "spy"
+  | "scarletwoman"
+  | "baron"
+  | "imp";
+
+export type RoleType = "townsfolk" | "outsider" | "minion" | "demon";
+export type Alignment = "good" | "evil";
+
+export type Phase =
+  | "lobby"
+  | "night"
+  | "dawn"
+  | "discussion"
+  | "nominations"
+  | "voting"
+  | "execution"
+  | "gameover";
+
+export type Winner = "good" | "evil";
+
+export type NightStepId =
+  | "minionInfo"
+  | "demonInfo"
+  | "poisoner"
+  | "monk"
+  | "spy"
+  | "washerwoman"
+  | "librarian"
+  | "investigator"
+  | "chef"
+  | "empath"
+  | "fortuneTeller"
+  | "butler"
+  | "scarletWoman"
+  | "imp"
+  | "starPass"
+  | "ravenkeeper"
+  | "undertaker";
+
+export type PromptKind =
+  | "sleep"
+  | "ready"
+  | "choose"
+  | "info"
+  | "evilInfo"
+  | "grimoire";
+
+export interface RoleDef {
+  id: RoleId;
+  name: string;
+  type: RoleType;
+  alignment: Alignment;
+  ability: string;
+}
+
+export interface Player {
+  id: string;
+  name: string;
+  seat: number;
+  isBot: boolean;
+  connected: boolean;
+  alive: boolean;
+  ghostVoteAvailable: boolean;
+  role: RoleId;
+  believedRole: RoleId;
+  poisoned: boolean;
+  protected: boolean;
+  masterId: string | null;
+  slayerUsed: boolean;
+  virginAbilityUsed: boolean;
+  nominatedToday: boolean;
+  beenNominatedToday: boolean;
+  hasVotedThisNomination: boolean;
+  currentVote: boolean | null;
+}
+
+export interface RoomSettings {
+  discussionSeconds: number;
+  voteSeconds: number;
+  nominationSeconds: number;
+  teensyville: boolean;
+}
+
+export interface JournalEntry {
+  id: string;
+  night: number;
+  day: number;
+  phase: Phase;
+  text: string;
+  private: boolean;
+}
+
+export interface PublicLogEntry {
+  id: string;
+  night: number;
+  day: number;
+  text: string;
+}
+
+export interface NightPrompt {
+  kind: PromptKind;
+  title: string;
+  body: string;
+  chooseCount?: 1 | 2;
+  allowSelf?: boolean;
+  forbiddenIds?: string[];
+  infoLines?: string[];
+  evilInfo?: {
+    demonName?: string;
+    minionNames?: string[];
+    bluffs?: string[];
+  };
+  grimoire?: GrimoireSeat[];
+}
+
+export interface GrimoireSeat {
+  playerId: string;
+  name: string;
+  seat: number;
+  alive: boolean;
+  role: RoleId;
+  roleName: string;
+  believedRole: RoleId;
+  believedRoleName: string;
+  alignment: Alignment;
+  poisoned: boolean;
+  isDrunk: boolean;
+  isRedHerring: boolean;
+}
+
+export interface NominationState {
+  nominatorId: string;
+  nomineeId: string;
+  votes: Record<string, boolean>;
+  endsAt: number;
+}
+
+export interface DayVoteRecord {
+  nominatorId: string;
+  nomineeId: string;
+  yesIds: string[];
+  noIds: string[];
+  tally: number;
+  threshold: number;
+  onBlock: boolean;
+  tied: boolean;
+}
+
+export interface NightActionState {
+  poisonTargetId: string | null;
+  monkTargetId: string | null;
+  impTargetId: string | null;
+  butlerMasterId: string | null;
+  fortuneTellerPicks: string[];
+  ravenkeeperTargetId: string | null;
+  starPassTargetId: string | null;
+  deathsTonight: string[];
+  executedTodayId: string | null;
+  executedTodayRole: RoleId | null;
+}
+
+export interface GameState {
+  phase: Phase;
+  nightNumber: number;
+  dayNumber: number;
+  players: Player[];
+  settings: RoomSettings;
+  winner: Winner | null;
+  winReason: string | null;
+  redHerringId: string | null;
+  demonBluffs: RoleId[];
+  nightQueue: NightStepId[];
+  nightIndex: number;
+  nightActions: NightActionState;
+  nightReadyIds: string[];
+  nightRound?: number;
+  nightPrompts: Record<string, NightPrompt>;
+  discussionEndsAt: number | null;
+  discussionPaused: boolean;
+  discussionRemainingMs: number | null;
+  nominationEndsAt: number | null;
+  currentNomination: NominationState | null;
+  nominationsToday: DayVoteRecord[];
+  onBlockId: string | null;
+  onBlockVotes: number;
+  dawnDeaths: string[];
+  dawnMessage: string;
+  executionMessage: string | null;
+  pendingScarletWoman: boolean;
+  publicLog: PublicLogEntry[];
+  journals: Record<string, JournalEntry[]>;
+  rngSeed: number;
+  startedAt: number | null;
+}
+
+export type ClientAction =
+  | { type: "startGame" }
+  | { type: "nightChoose"; targetIds: string[] }
+  | { type: "nightConfirm" }
+  | { type: "nightReady" }
+  | { type: "slayerShot"; targetId: string }
+  | { type: "nominate"; targetId: string }
+  | { type: "vote"; yes: boolean }
+  | { type: "pauseDiscussion" }
+  | { type: "resumeDiscussion" }
+  | { type: "addDiscussionMinute" }
+  | { type: "openNominations" }
+  | { type: "endDay" }
+  | { type: "skipNightWait" }
+  | { type: "advancePhase" }
+  | { type: "playAgain" };
+
+export interface PublicSeat {
+  id: string;
+  name: string;
+  seat: number;
+  alive: boolean;
+  connected: boolean;
+  isBot: boolean;
+  ghostVoteAvailable: boolean;
+  nominatedToday: boolean;
+  beenNominatedToday: boolean;
+  isOnBlock: boolean;
+  currentVote: boolean | null;
+  ready: boolean;
+  revealedRole: RoleId | null;
+  revealedRoleName: string | null;
+}
+
+export interface PublicView {
+  phase: Phase;
+  nightNumber: number;
+  nightRound: number | null;
+  dayNumber: number;
+  seats: PublicSeat[];
+  livingCount: number;
+  voteThreshold: number;
+  winner: Winner | null;
+  winReason: string | null;
+  dawnDeaths: { id: string; name: string }[];
+  dawnMessage: string;
+  executionMessage: string | null;
+  currentNomination: {
+    nominatorId: string;
+    nominatorName: string;
+    nomineeId: string;
+    nomineeName: string;
+    yesCount: number;
+    noCount: number;
+    pendingCount: number;
+    endsAt: number;
+    votes: { playerId: string; name: string; yes: boolean | null }[];
+  } | null;
+  nominationsToday: {
+    nominatorName: string;
+    nomineeName: string;
+    tally: number;
+    threshold: number;
+    onBlock: boolean;
+    tied: boolean;
+  }[];
+  onBlock: { id: string; name: string; votes: number } | null;
+  timer: {
+    kind: "discussion" | "nominations" | "voting" | "none";
+    endsAt: number | null;
+    paused: boolean;
+    remainingMs: number | null;
+  };
+  publicLog: PublicLogEntry[];
+  settings: RoomSettings;
+  canOpenNominations: boolean;
+  canEndDay: boolean;
+}
+
+export interface PlayerPrivateView {
+  playerId: string;
+  name: string;
+  alive: boolean;
+  ghostVoteAvailable: boolean;
+  believedRole: RoleId;
+  believedRoleName: string;
+  believedAbility: string;
+  believedType: RoleType;
+  alignmentHint: Alignment;
+  actualRole: RoleId | null;
+  actualRoleName: string | null;
+  isDrunk: boolean;
+  poisoned: boolean;
+  masterId: string | null;
+  masterName: string | null;
+  slayerAvailable: boolean;
+  canNominate: boolean;
+  canVote: boolean;
+  canUseSlayer: boolean;
+  nightPrompt: NightPrompt | null;
+  journal: JournalEntry[];
+  teammates: { id: string; name: string; roleName?: string }[];
+  bluffs: string[];
+}
+
+export interface HostView extends PublicView {
+  roomCode: string;
+  hostControls: true;
+  grimoire: GrimoireSeat[] | null;
+}
+
+export interface PlayerView extends PublicView {
+  you: PlayerPrivateView;
+}

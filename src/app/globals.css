@@ -1,0 +1,337 @@
+@import "@fldr/ui/styles/standalone";
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+
+/* The standalone stylesheet is precompiled, so list any utility it doesn't already ship. */
+@source inline("break-all max-h-40 max-h-64 max-w-xl mb-4 mt-3 mt-auto rounded-3xl text-4xl");
+@source inline("tracking-[0.18em] tracking-[0.2em] tracking-tight");
+@source inline("sm:flex-wrap sm:text-lg sm:text-xl sm:text-2xl sm:text-3xl sm:text-4xl sm:text-5xl sm:w-auto");
+
+html,
+body {
+  min-height: 100%;
+  background: var(--color-kumo-canvas, #111);
+}
+
+body {
+  margin: 0;
+}
+
+.town-shell {
+  min-height: 100dvh;
+  overflow-x: hidden;
+  background:
+    radial-gradient(1200px 600px at 50% -10%, color-mix(in srgb, var(--color-kumo-brand) 18%, transparent), transparent 60%),
+    var(--color-kumo-canvas);
+  color: var(--color-kumo-default);
+}
+
+.page-shell {
+  width: 100%;
+  max-width: 72rem;
+  margin: 0 auto;
+  padding:
+    max(16px, env(safe-area-inset-top))
+    max(16px, env(safe-area-inset-right))
+    max(20px, env(safe-area-inset-bottom))
+    max(16px, env(safe-area-inset-left));
+}
+
+.page-shell-narrow {
+  max-width: 32rem;
+}
+
+.seat-ring {
+  --seat-width: 84px;
+  --seat-height: 144px;
+  position: relative;
+  width: min(100%, 720px);
+  height: calc(min(92vw, 720px) + 110px);
+  margin: 8px auto 0;
+}
+
+.seat-table {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 60%;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  border: 1px solid var(--color-kumo-line);
+  background: color-mix(in srgb, var(--color-kumo-elevated) 70%, transparent);
+}
+
+.seat-node {
+  position: absolute;
+  width: var(--seat-width);
+  transform: translate(-50%, -50%);
+  text-align: center;
+}
+
+.seat-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.seat-tags {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.seat-role {
+  font-size: 0.6875rem;
+  line-height: 1.2;
+  font-weight: 500;
+  color: var(--color-kumo-subtle);
+}
+
+.seat-avatar,
+.role-token {
+  flex-shrink: 0;
+  width: 48px;
+  height: 48px;
+  margin: 0 auto 6px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  overflow: hidden;
+  background: var(--color-kumo-elevated);
+  border: 1px solid var(--color-kumo-line);
+}
+
+.role-token img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.role-token-sm {
+  width: 40px;
+  height: 40px;
+  margin: 0;
+}
+
+.role-token-lg {
+  width: 88px;
+  height: 88px;
+}
+
+.role-token-fallback {
+  font-size: 0.75rem;
+}
+
+.seat-avatar.dead,
+.role-token.dead {
+  opacity: 0.45;
+  filter: grayscale(0.4);
+}
+
+.seat-ready {
+  position: absolute;
+  top: -4px;
+  left: calc(50% + 12px);
+  border-radius: 999px;
+  color: var(--color-kumo-success);
+  background: var(--color-kumo-canvas);
+}
+
+.ready-done {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  margin-top: 12px;
+  padding: 10px 16px;
+  border-radius: 12px;
+  background: #047857;
+  color: #fff;
+  font-weight: 700;
+  text-align: center;
+  animation: ready-pop 220ms ease-out;
+}
+
+@keyframes ready-pop {
+  from {
+    transform: scale(0.94);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ready-done {
+    animation: none;
+  }
+}
+
+.ready-status {
+  max-width: 640px;
+  margin: 12px auto;
+}
+
+.ready-count {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--color-kumo-subtle);
+}
+
+.ready-count strong {
+  font-size: 1.125rem;
+  color: var(--color-kumo-default);
+}
+
+.ready-track {
+  height: 6px;
+  margin: 6px 0 10px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--color-kumo-line);
+}
+
+.ready-track > div {
+  height: 100%;
+  background: var(--color-kumo-success);
+  transition: width 200ms ease-out;
+}
+
+.ready-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ready-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 3px 8px;
+  border: 1px solid var(--color-kumo-line);
+  border-radius: 999px;
+  font-size: 0.8125rem;
+  color: var(--color-kumo-subtle);
+}
+
+.ready-chip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ready-chip svg {
+  flex-shrink: 0;
+}
+
+.ready-chip.is-ready {
+  border-color: var(--color-kumo-success);
+  background: var(--color-kumo-success-tint);
+  color: var(--color-kumo-default);
+  font-weight: 600;
+}
+
+.ready-chip.is-ready svg {
+  color: var(--color-kumo-success);
+}
+
+.seat-avatar.block {
+  outline: 3px solid var(--color-kumo-danger);
+}
+
+.timer-xl {
+  font-variant-numeric: tabular-nums;
+  font-size: clamp(2rem, 8vw, 4.5rem);
+  letter-spacing: -0.04em;
+  font-weight: 700;
+}
+
+.role-card {
+  border-radius: 20px;
+  padding: 16px;
+  background: var(--color-kumo-elevated);
+  border: 1px solid var(--color-kumo-line);
+}
+
+.phone-dock {
+  position: sticky;
+  bottom: 0;
+  padding: 12px max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  background: color-mix(in srgb, var(--color-kumo-canvas) 88%, transparent);
+  backdrop-filter: blur(12px);
+}
+
+.touch-row {
+  min-height: 44px;
+}
+
+.script-sheet {
+  margin-top: 12px;
+}
+
+.tab-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.host-lobby-grid,
+.host-game-grid {
+  display: grid;
+  gap: 16px;
+}
+
+@media (min-width: 1024px) {
+  .host-lobby-grid {
+    grid-template-columns: 280px 1fr;
+  }
+
+  .host-game-grid {
+    grid-template-columns: 1fr 320px;
+  }
+}
+
+@media (min-width: 640px) {
+  .page-shell {
+    padding:
+      max(20px, env(safe-area-inset-top))
+      max(24px, env(safe-area-inset-right))
+      max(24px, env(safe-area-inset-bottom))
+      max(24px, env(safe-area-inset-left));
+  }
+
+  .seat-ring {
+    --seat-width: 108px;
+    --seat-height: 164px;
+    width: min(100%, 72vmin, 720px);
+    height: calc(min(72vmin, 720px) + 60px);
+  }
+
+  .seat-avatar,
+  .role-token-md {
+    width: 64px;
+    height: 64px;
+  }
+
+  .seat-name {
+    font-size: 0.875rem;
+  }
+
+  .seat-role {
+    font-size: 0.75rem;
+  }
+
+  .role-card {
+    padding: 20px;
+  }
+}

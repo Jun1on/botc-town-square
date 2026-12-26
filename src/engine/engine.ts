@@ -1,0 +1,223 @@
+import {
+  addDiscussionMinute,
+  advanceFromExecution,
+  endDay,
+  handleNominate,
+  handleSlayerShot,
+  handleVote,
+  openNominations,
+  pauseDiscussion,
+  resolveVote,
+  resumeDiscussion,
+} from "./day";
+import { cloneState, requirePlayer } from "./helpers";
+import { addPublicLog } from "./log";
+import {
+  beginDayFromDawn,
+  beginNight,
+  handleNightChoose,
+  handleNightConfirm,
+  handleNightReady,
+  skipNightWait,
+} from "./night";
+import { applyDeal, createLobbyState, type LobbySeat } from "./setup";
+import { freshSeed } from "./rng";
+import type { ClientAction, GameState, RoomSettings } from "./types";
+import { checkWinCondition } from "./win";
+
+export const DEFAULT_SETTINGS: RoomSettings = {
+  discussionSeconds: 180,
+  voteSeconds: 45,
+  nominationSeconds: 180,
+  teensyville: false,
+};
+
+export function newGame(settings: RoomSettings = DEFAULT_SETTINGS, seed = freshSeed()): GameState {
+  return createLobbyState(settings, seed);
+}
+
+export function startGame(state: GameState, seats: LobbySeat[]): GameState {
+  const next = cloneState(state);
+  if (next.phase !== "lobby" && next.phase !== "gameover") {
+    throw new Error("The game has already started");
+  }
+  if (seats.length < 5 || seats.length > 15) {
+    throw new Error("Need 5 to 15 players");
+  }
+  const fresh = createLobbyState(next.settings, next.rngSeed || freshSeed());
+  applyDeal(fresh, seats);
+  fresh.startedAt = Date.now();
+  addPublicLog(fresh, "The game begins. Night falls on the town.");
+  beginNight(fresh);
+  return fresh;
+}
+
+export function applyAction(
+  state: GameState,
+  actor: { kind: "host" } | { kind: "player"; playerId: string },
+  action: ClientAction,
+): GameState {
+  const next = cloneState(state);
+  switch (action.type) {
+    case "startGame":
+      throw new Error("Start the game from the lobby");
+    case "nightChoose":
+      requirePlayerActor(actor);
+      handleNightChoose(next, actor.playerId, action.targetIds);
+      break;
+    case "nightConfirm":
+      requirePlayerActor(actor);
+      handleNightConfirm(next, actor.playerId);
+      break;
+    case "nightReady":
+      requirePlayerActor(actor);
+      handleNightReady(next, actor.playerId);
+      break;
+    case "slayerShot":
+      requirePlayerActor(actor);
+      handleSlayerShot(next, actor.playerId, action.targetId);
+      break;
+    case "nominate":
+      requirePlayerActor(actor);
+      handleNominate(next, actor.playerId, action.targetId);
+      break;
+    case "vote":
+      requirePlayerActor(actor);
+      handleVote(next, actor.playerId, action.yes);
+      break;
+    case "pauseDiscussion":
+      requireHost(actor);
+      pauseDiscussion(next);
+      break;
+    case "resumeDiscussion":
+      requireHost(actor);
+      resumeDiscussion(next);
+      break;
+    case "addDiscussionMinute":
+      requireHost(actor);
+      addDiscussionMinute(next);
+      break;
+    case "openNominations":
+      requireHost(actor);
+      openNominations(next);
+      break;
+    case "endDay":
+      requireHost(actor);
+      endDay(next);
+      break;
+    case "skipNightWait":
+      requireHost(actor);
+      skipNightWait(next);
+      break;
+    case "advancePhase":
+      requireHost(actor);
+      advancePhase(next);
+      break;
+    case "playAgain":
+      requireHost(actor);
+      return resetToLobby(next);
+    default: {
+      const exhaustive: never = action;
+      throw new Error(`Unknown action ${(exhaustive as ClientAction).type}`);
+    }
+  }
+  tick(next);
+  return next;
+}
+
+export function tick(state: GameState, now = Date.now()): boolean {
+  let changed = false;
+  if (state.phase === "dawn" && state.discussionEndsAt && now >= state.discussionEndsAt) {
+    beginDayFromDawn(state);
+    changed = true;
+  }
+  if (state.phase === "execution" && state.discussionEndsAt && now >= state.discussionEndsAt) {
+    advanceFromExecution(state);
+    changed = true;
+  }
+  if (
+    state.phase === "discussion" &&
+    !state.discussionPaused &&
+    state.discussionEndsAt &&
+    now >= state.discussionEndsAt
+  ) {
+    openNominations(state);
+    changed = true;
+  }
+  if (state.phase === "voting" && state.currentNomination && now >= state.currentNomination.endsAt) {
+    resolveVote(state);
+    changed = true;
+  }
+  if (
+    state.phase === "nominations" &&
+    !state.currentNomination &&
+    state.nominationEndsAt &&
+    now >= state.nominationEndsAt
+  ) {
+    endDay(state);
+    changed = true;
+  }
+  if (state.phase !== "lobby" && state.phase !== "gameover") checkWinCondition(state);
+  return changed;
+}
+
+export function armDawnTimer(state: GameState): void {
+  if (state.phase === "dawn" || state.phase === "execution") {
+    state.discussionEndsAt = Date.now() + 7000;
+  }
+}
+
+function advancePhase(state: GameState): void {
+  switch (state.phase) {
+    case "night":
+      skipNightWait(state);
+      if (state.phase === "night") skipNightWait(state);
+      break;
+    case "dawn":
+      beginDayFromDawn(state);
+      break;
+    case "discussion":
+      openNominations(state);
+      break;
+    case "nominations":
+      endDay(state);
+      break;
+    case "voting":
+      resolveVote(state);
+      break;
+    case "execution":
+      advanceFromExecution(state);
+      break;
+    case "lobby":
+    case "gameover":
+      break;
+    default: {
+      const exhaustive: never = state.phase;
+      throw new Error(`Unhandled phase ${exhaustive}`);
+    }
+  }
+}
+
+function resetToLobby(state: GameState): GameState {
+  const lobby = createLobbyState(state.settings, freshSeed());
+  addPublicLog(lobby, "The room is ready for another game.");
+  return lobby;
+}
+
+function requireHost(actor: { kind: "host" } | { kind: "player"; playerId: string }): asserts actor is { kind: "host" } {
+  if (actor.kind !== "host") throw new Error("Only the host can do that");
+}
+
+function requirePlayerActor(
+  actor: { kind: "host" } | { kind: "player"; playerId: string },
+): asserts actor is { kind: "player"; playerId: string } {
+  if (actor.kind !== "player") throw new Error("Only a seated player can do that");
+}
+
+export function markDawn(state: GameState): void {
+  if (state.phase === "dawn" || state.phase === "execution") {
+    state.discussionEndsAt = Date.now() + 7000;
+  }
+}
+
+export { requirePlayer };

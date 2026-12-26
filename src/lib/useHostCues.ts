@@ -1,0 +1,56 @@
+import { useEffect, useRef } from "react";
+import { playClocktowerChime, speakHostLine } from "@/lib/hostAudio";
+import type { HostView } from "@/engine/types";
+
+export function useHostCues(view: HostView | null, lobbyPhase: string | undefined, enabled: boolean) {
+  const previousView = useRef<HostView | null>(null);
+  const previousPhase = useRef<string | null>(null);
+
+  useEffect(() => {
+    const phase = view?.phase ?? lobbyPhase ?? null;
+    const lastPhase = previousPhase.current;
+    const lastView = previousView.current;
+    previousPhase.current = phase;
+    if (view) previousView.current = view;
+    if (!enabled || !phase || !lastPhase) return;
+
+    if (phase === "night" && lastPhase !== "night") {
+      playClocktowerChime("night");
+      speakHostLine("Night falls. Everyone check your phones.");
+      return;
+    }
+
+    if (phase === "dawn" && lastPhase !== "dawn") {
+      playClocktowerChime("dawn");
+      const deaths = view?.dawnMessage || "No one died in the night.";
+      speakHostLine(`Dawn breaks. Everyone look up. ${deaths}`);
+      return;
+    }
+
+    if (phase === "gameover" && lastPhase !== "gameover") {
+      playClocktowerChime("subtle");
+      return;
+    }
+
+    if (phase === "execution" && lastPhase !== "execution") {
+      playClocktowerChime("subtle");
+      return;
+    }
+
+    if (
+      view?.executionMessage &&
+      view.executionMessage !== lastView?.executionMessage &&
+      phase !== "night" &&
+      phase !== "dawn"
+    ) {
+      playClocktowerChime("subtle");
+      return;
+    }
+
+    const nominationId = view?.currentNomination?.nomineeId ?? null;
+    const lastNominationId = lastView?.currentNomination?.nomineeId ?? null;
+    if (nominationId && nominationId !== lastNominationId) {
+      playClocktowerChime("subtle");
+    }
+  }, [view, lobbyPhase, enabled]);
+}

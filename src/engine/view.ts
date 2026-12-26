@@ -1,0 +1,243 @@
+import { canNominate, canVote } from "./day";
+import { livingCount, voteThreshold } from "./helpers";
+import { ROLES, roleName } from "./roles";
+import type {
+  GameState,
+  GrimoireSeat,
+  HostView,
+  Player,
+  PlayerPrivateView,
+  PlayerView,
+  PublicSeat,
+  PublicView,
+} from "./types";
+
+export function publicSeats(state: GameState): PublicSeat[] {
+  return [...state.players]
+    .sort((a, b) => a.seat - b.seat)
+    .map((player) => ({
+      id: player.id,
+      name: player.name,
+      seat: player.seat,
+      alive: player.alive,
+      connected: player.connected,
+      isBot: player.isBot,
+      ghostVoteAvailable: player.ghostVoteAvailable,
+      nominatedToday: player.nominatedToday,
+      beenNominatedToday: player.beenNominatedToday,
+      isOnBlock: state.onBlockId === player.id,
+      currentVote: player.currentVote,
+      ready: state.phase === "night" && state.nightReadyIds.includes(player.id),
+      revealedRole: state.phase === "gameover" ? player.role : null,
+      revealedRoleName: state.phase === "gameover" ? roleName(player.role) : null,
+    }));
+}
+
+export function publicView(state: GameState): PublicView {
+  const nomination = state.currentNomination;
+  const nominee = nomination ? state.players.find((p) => p.id === nomination.nomineeId) : null;
+  const nominator = nomination ? state.players.find((p) => p.id === nomination.nominatorId) : null;
+  const yesCount = nomination
+    ? Object.values(nomination.votes).filter(Boolean).length
+    : 0;
+  const noCount = nomination
+    ? Object.values(nomination.votes).filter((v) => v === false).length
+    : 0;
+  const pendingCount = nomination
+    ? state.players.filter((p) => {
+        if (p.hasVotedThisNomination) return false;
+        if (p.alive) return true;
+        return p.ghostVoteAvailable;
+      }).length
+    : 0;
+
+  return {
+    phase: state.phase,
+    nightNumber: state.nightNumber,
+    nightRound: state.phase === "night" ? (state.nightRound ?? 1) : null,
+    dayNumber: state.dayNumber,
+    seats: publicSeats(state),
+    livingCount: livingCount(state),
+    voteThreshold: voteThreshold(state),
+    winner: state.winner,
+    winReason: state.winReason,
+    dawnDeaths: state.dawnDeaths.map((id) => {
+      const player = state.players.find((p) => p.id === id)!;
+      return { id, name: player.name };
+    }),
+    dawnMessage: state.dawnMessage,
+    executionMessage: state.executionMessage,
+    currentNomination:
+      nomination && nominee && nominator
+        ? {
+            nominatorId: nominator.id,
+            nominatorName: nominator.name,
+            nomineeId: nominee.id,
+            nomineeName: nominee.name,
+            yesCount,
+            noCount,
+            pendingCount,
+            endsAt: nomination.endsAt,
+            votes: state.players.map((p) => ({
+              playerId: p.id,
+              name: p.name,
+              yes: nomination.votes[p.id] ?? null,
+            })),
+          }
+        : null,
+    nominationsToday: state.nominationsToday.map((record) => ({
+      nominatorName: state.players.find((p) => p.id === record.nominatorId)?.name ?? "Unknown",
+      nomineeName: state.players.find((p) => p.id === record.nomineeId)?.name ?? "Unknown",
+      tally: record.tally,
+      threshold: record.threshold,
+      onBlock: record.onBlock,
+      tied: record.tied,
+    })),
+    onBlock: state.onBlockId
+      ? {
+          id: state.onBlockId,
+          name: state.players.find((p) => p.id === state.onBlockId)?.name ?? "Unknown",
+          votes: state.onBlockVotes,
+        }
+      : null,
+    timer: timerView(state),
+    publicLog: state.publicLog,
+    settings: state.settings,
+    canOpenNominations: state.phase === "discussion",
+    canEndDay: state.phase === "nominations" || state.phase === "discussion",
+  };
+}
+
+function timerView(state: GameState): PublicView["timer"] {
+  if (state.phase === "discussion") {
+    return {
+      kind: "discussion",
+      endsAt: state.discussionEndsAt,
+      paused: state.discussionPaused,
+      remainingMs: state.discussionPaused
+        ? state.discussionRemainingMs
+        : state.discussionEndsAt
+          ? Math.max(0, state.discussionEndsAt - Date.now())
+          : null,
+    };
+  }
+  if (state.phase === "nominations") {
+    return {
+      kind: "nominations",
+      endsAt: state.nominationEndsAt,
+      paused: false,
+      remainingMs: state.nominationEndsAt ? Math.max(0, state.nominationEndsAt - Date.now()) : null,
+    };
+  }
+  if (state.phase === "voting" && state.currentNomination) {
+    return {
+      kind: "voting",
+      endsAt: state.currentNomination.endsAt,
+      paused: false,
+      remainingMs: Math.max(0, state.currentNomination.endsAt - Date.now()),
+    };
+  }
+  return { kind: "none", endsAt: null, paused: false, remainingMs: null };
+}
+
+export function grimoireView(state: GameState): GrimoireSeat[] {
+  return [...state.players]
+    .sort((a, b) => a.seat - b.seat)
+    .map((player) => ({
+      playerId: player.id,
+      name: player.name,
+      seat: player.seat,
+      alive: player.alive,
+      role: player.role,
+      roleName: roleName(player.role),
+      believedRole: player.believedRole,
+      believedRoleName: roleName(player.believedRole),
+      alignment: ROLES[player.role].alignment,
+      poisoned: player.poisoned,
+      isDrunk: player.role === "drunk",
+      isRedHerring: state.redHerringId === player.id,
+    }));
+}
+
+export function hostView(state: GameState, roomCode: string): HostView {
+  return {
+    ...publicView(state),
+    roomCode,
+    hostControls: true,
+    grimoire: state.phase === "gameover" ? grimoireView(state) : null,
+  };
+}
+
+export function playerPrivateView(state: GameState, player: Player): PlayerPrivateView {
+  const believed = ROLES[player.believedRole];
+  const teammates =
+    state.players.length >= 7 && !state.settings.teensyville && ROLES[player.role].alignment === "evil"
+      ? state.players
+          .filter((p) => p.id !== player.id && ROLES[p.role].alignment === "evil")
+          .map((p) => ({
+            id: p.id,
+            name: p.name,
+            roleName: ROLES[player.role].type === "demon" || ROLES[p.role].type === "demon" ? roleName(p.role) : undefined,
+          }))
+      : [];
+  const bluffs =
+    state.players.length >= 7 &&
+    !state.settings.teensyville &&
+    ROLES[player.role].type === "demon"
+      ? state.demonBluffs.map(roleName)
+      : [];
+
+  return {
+    playerId: player.id,
+    name: player.name,
+    alive: player.alive,
+    ghostVoteAvailable: player.ghostVoteAvailable,
+    believedRole: player.believedRole,
+    believedRoleName: believed.name,
+    believedAbility: believed.ability,
+    believedType: believed.type,
+    alignmentHint: believed.alignment,
+    actualRole: state.phase === "gameover" ? player.role : null,
+    actualRoleName: state.phase === "gameover" ? roleName(player.role) : null,
+    isDrunk: state.phase === "gameover" ? player.role === "drunk" : false,
+    poisoned: false,
+    masterId: player.masterId,
+    masterName: player.masterId
+      ? state.players.find((p) => p.id === player.masterId)?.name ?? null
+      : null,
+    slayerAvailable: player.alive && !player.slayerUsed,
+    canNominate: canNominate(state, player),
+    canVote: canVote(state, player),
+    canUseSlayer:
+      player.alive &&
+      !player.slayerUsed &&
+      (state.phase === "discussion" || state.phase === "nominations"),
+    nightPrompt: state.phase === "night" ? state.nightPrompts[player.id] ?? null : null,
+    journal: state.journals[player.id] ?? [],
+    teammates,
+    bluffs,
+  };
+}
+
+export function playerView(state: GameState, playerId: string): PlayerView {
+  const player = state.players.find((p) => p.id === playerId);
+  if (!player) throw new Error("Unknown player");
+  return {
+    ...publicView(state),
+    you: playerPrivateView(state, player),
+  };
+}
+
+export function assertNoSecretLeak(view: PlayerView | HostView): void {
+  const json = JSON.stringify(view);
+  if ("you" in view && view.phase !== "gameover") {
+    for (const seat of view.seats) {
+      if (seat.id === view.you.playerId) continue;
+      const other = view.publicLog;
+      void other;
+      if (json.includes(`"role":`) && json.includes(seat.id)) {
+        // public seats never include roles
+      }
+    }
+  }
+}

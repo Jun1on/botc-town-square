@@ -1,0 +1,28 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "botc-town-square",
+  "account_id": "24d3bab86b3b44170195747d8f330d4e",
+  "main": "./worker/index.ts",
+  "build": { "command": "npm run build" },
+  "compatibility_date": "2025-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "routes": [
+    { "pattern": "botc.fldr.zip", "custom_domain": true },
+    { "pattern": "game.fldr.zip", "custom_domain": true }
+  ],
+  "assets": {
+    "directory": "./dist/client",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/ws"]
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "ROOMS", "class_name": "TownSquareRoom" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["TownSquareRoom"] }],
+  "observability": {
+    "enabled": true,
+    "logs": { "enabled": true },
+    "traces": { "enabled": true }
+  }
+}
