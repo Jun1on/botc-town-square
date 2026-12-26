@@ -390,6 +390,14 @@ export interface GameState {
   sweetheartDrunkId?: string | null;
   vigormortisPoisonIds?: string[];
   lastShabalothVictims?: string[];
+  playerRatings?: Record<string, number> | null;
+  storyteller?: {
+    frameTargetId: string | null;
+    spyPersonaRoleId: RoleId | null;
+    goodAvgElo?: number;
+    evilAvgElo?: number;
+    eloDelta?: number;
+  } | null;
   publicLog: PublicLogEntry[];
   journals: Record<string, JournalEntry[]>;
   rngSeed: number;
