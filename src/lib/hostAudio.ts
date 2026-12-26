@@ -1,6 +1,14 @@
 const SOUND_KEY = "town-square-sound";
 const DEFAULT_SPEAKER = "draco";
 
+const STATIC_AUDIO_URLS: Record<string, string> = {
+  "Night falls over the town. Eyes down, and check your phones.": "/audio/night-0.mp3",
+  "The sun sets. Close your eyes and check your phones.": "/audio/night-1.mp3",
+  "Darkness returns to Ravenswood Bluff. Check your phones.": "/audio/night-2.mp3",
+  "Good morning, town. Wake up. The night was quiet — no one died.": "/audio/quiet-dawn-0.mp3",
+  "Dawn breaks. Everyone look up. Everyone survived the night.": "/audio/quiet-dawn-1.mp3",
+};
+
 let context: AudioContext | null = null;
 let cachedVoice: SpeechSynthesisVoice | null = null;
 let speechSeq = 0;
@@ -95,7 +103,7 @@ async function fetchTtsAudio(text: string, signal?: AbortSignal): Promise<ArrayB
 
   let pending = ttsInFlight.get(cacheKey);
   if (!pending) {
-    const url = `/api/tts?speaker=${encodeURIComponent(DEFAULT_SPEAKER)}&text=${encodeURIComponent(text)}`;
+    const url = STATIC_AUDIO_URLS[text] ?? `/api/tts?speaker=${encodeURIComponent(DEFAULT_SPEAKER)}&text=${encodeURIComponent(text)}`;
     pending = fetch(url)
       .then(async (res) => {
         if (!res.ok) return null;
