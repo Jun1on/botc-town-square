@@ -21,7 +21,10 @@ export function ColoredText({ text, seats }: { text: string; seats: NamedSeat[] 
       .sort((a, b) => b.length - a.length)
       .map(escapeRegex)
       .join("|");
-    return { regex: new RegExp(`(${pattern})`, "g"), colorByName };
+    // Avoid matching short names inside words, including non-ASCII text.
+    const word = String.raw`[\p{L}\p{M}\p{N}_]`;
+    const regex = new RegExp(`(?<!${word})(${pattern})(?!${word})`, "gu");
+    return { regex, colorByName };
   }, [seats]);
 
   if (!parts) return text;

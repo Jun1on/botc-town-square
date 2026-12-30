@@ -42,6 +42,7 @@ import { seatColor } from "@/lib/playerColor";
 import { clearPlayer, loadPlayer } from "@/lib/session";
 import { useCoarsePointer, useIsDesktop } from "@/lib/useCoarsePointer";
 import { useCountdown } from "@/lib/useCountdown";
+import { createDraftQueue } from "@/lib/draftQueue";
 import { useRoom } from "@/lib/useRoom";
 import { useSeatOrder } from "@/lib/useSeatOrder";
 import { isLegalNightTarget } from "@/engine/helpers";
@@ -57,7 +58,7 @@ export default function PlayPage() {
   const [session, setSession] = useState(() => loadPlayer(code));
   const [hidden, setHidden] = useState(true);
   const [showGrimoire, setShowGrimoire] = useState(true);
-  const [picks, setPicks] = useState<string[]>([]);
+  const [pending, setPending] = useState<{ key: string; ids: string[] } | null>(null);
   const [tab, setTab] = useState<"table" | "journal" | "script" | "host">("table");
   const [gameOverView, setGameOverView] = useState<"results" | "table" | "journal">("results");
   const [showQr, setShowQr] = useState(false);
@@ -87,7 +88,6 @@ export default function PlayPage() {
     try {
       const payload = await sendAction(code, { playerToken: token }, action);
       applyPayload(payload);
-      setPicks([]);
       setError(null);
     } catch (err) {
       fail(err);
@@ -162,16 +162,15 @@ export default function PlayPage() {
   const chooseCount = prompt?.chooseCount ?? 1;
   const seats = playerView?.seats ?? [];
 
-  // Sync local picks with server-saved night draft or day pre-pick when phase/draft changes
-  const serverDraftKey = `${playerView?.phase ?? ""}:${playerView?.nightNumber ?? 0}:${(playerView?.you.nightDraft ?? []).join(",")}`;
-  useEffect(() => {
-    setPicks(playerView?.you.nightDraft ?? []);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [serverDraftKey]);
+  // Keep newer taps visible while an earlier save is echoed over the socket.
+  const draftKey = `${code}:${playerView?.you.playerId}:${playerView?.startedAt}:${playerView?.nightNumber}:${playerView?.phase}`;
+  const queue = useMemo(() => createDraftQueue(), [draftKey]);
+  useEffect(() => () => queue.clear(), [queue]);
+  const saving = pending?.key === draftKey;
+  const picks = saving ? pending.ids : playerView?.you.nightDraft ?? [];
 
   // Reset per-game local UI state when returning to lobby or starting a fresh game
   useEffect(() => {
-    setPicks([]);
     setError(null);
     setHidden(true);
     setShowGrimoire(true);
@@ -198,15 +197,21 @@ export default function PlayPage() {
     }
   }, [isDesignatedHost, tab]);
 
-  const saveNightDraft = (nextIds: string[]) => {
-    setPicks(nextIds);
-    void act({ type: "nightChoose", targetIds: nextIds }).catch(() => undefined);
+  const saveDraft = (type: "nightChoose" | "nightPrePick", ids: string[]) => {
+    const draft = { key: draftKey, ids };
+    setPending(draft);
+    queue.push(async () => {
+      try {
+        await act({ type, targetIds: ids });
+      } catch {
+        // act reports the error. Fall back to the last confirmed draft.
+      } finally {
+        setPending((current) => current === draft ? null : current);
+      }
+    });
   };
-
-  const saveDayPrePick = (nextIds: string[]) => {
-    setPicks(nextIds);
-    void act({ type: "nightPrePick", targetIds: nextIds }).catch(() => undefined);
-  };
+  const saveNightDraft = (ids: string[]) => saveDraft("nightChoose", ids);
+  const saveDayPrePick = (ids: string[]) => saveDraft("nightPrePick", ids);
 
   const activeGrimoire =
     playerView?.phase !== "gameover"
@@ -770,6 +775,7 @@ export default function PlayPage() {
           <>
             {playerView.phase === "night" && prompt && (
               <NightPanel
+                saving={saving}
                 prompt={prompt}
                 picks={picks}
                 targets={livingTargets}
@@ -856,6 +862,7 @@ export default function PlayPage() {
                 )}
                 {dayPrePickPrompt && !playerView.currentExile && (
                   <DayPrePickPanel
+                    saving={saving}
                     prompt={dayPrePickPrompt}
                     picks={picks}
                     targets={prePickTargets}
@@ -1004,7 +1011,7 @@ function PlayerSelect({
       size="lg"
       label={label}
       placeholder={placeholder}
-      value={value ?? undefined}
+      value={value}
       renderValue={(val) => {
         const seat = val ? byId.get(val as string) : undefined;
         if (!seat) return placeholder;
@@ -1098,6 +1105,7 @@ function MultiTargetSelect({
 }
 
 function NightPanel({
+  saving,
   prompt,
   picks,
   targets,
@@ -1108,6 +1116,7 @@ function NightPanel({
   onViewTable,
   onSavePicks,
 }: {
+  saving: boolean;
   prompt: NonNullable<PlayerView["you"]["nightPrompt"]>;
   picks: string[];
   targets: PlayerView["seats"];
@@ -1194,9 +1203,9 @@ function NightPanel({
               chooseCount={chooseCount}
               onSavePicks={onSavePicks}
             />
-            <div className={`night-autosave-status ${complete ? "is-saved" : ""}`} role="status">
+            <div className={`night-autosave-status ${!saving && complete ? "is-saved" : ""}`} role="status">
               <span className="night-autosave-text">
-                {complete ? (
+                {saving ? "Saving…" : complete ? (
                   <>
                     <CheckCircle size={15} weight="fill" aria-hidden />
                     Saved: {pickedNames.join(" & ")} · locks at 0:00
@@ -1229,12 +1238,14 @@ function NightPanel({
 }
 
 function DayPrePickPanel({
+  saving,
   prompt,
   picks,
   targets,
   hidden,
   onSavePicks,
 }: {
+  saving: boolean;
   prompt: NonNullable<PlayerView["you"]["dayPrePickPrompt"]>;
   picks: string[];
   targets: PlayerView["seats"];
@@ -1257,7 +1268,7 @@ function DayPrePickPanel({
       >
         <Moon size={16} weight={hasSaved ? "fill" : "bold"} aria-hidden />
         <span className="truncate">
-          {hasSaved
+          {saving ? "Saving…" : hasSaved
             ? hidden
               ? "Tonight's target: Saved"
               : `Tonight: ${pickedNames.join(" & ")}`
@@ -1291,9 +1302,9 @@ function DayPrePickPanel({
         chooseCount={chooseCount}
         onSavePicks={onSavePicks}
       />
-      <div className={`night-autosave-status ${pickedNames.length === chooseCount ? "is-saved" : ""}`}>
+      <div className={`night-autosave-status ${!saving && pickedNames.length === chooseCount ? "is-saved" : ""}`}>
         <span className="night-autosave-text">
-          {hasSaved ? (
+          {saving ? "Saving…" : hasSaved ? (
             <>
               <CheckCircle size={15} weight="fill" aria-hidden />
               Pre-picked: {pickedNames.join(" & ")}
